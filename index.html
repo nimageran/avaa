@@ -248,6 +248,7 @@ mark {
 @keyframes sheet-up { from { transform: translateY(28px); opacity: 0.5; } }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 0 4px; }
 .sheet-head h2 { font-size: 1.15rem; }
+.version { color: var(--muted); font-size: 0.875rem; margin: -4px 0 10px; font-variant-numeric: tabular-nums; }
 .field { padding: 14px 0; border-top: 1px solid var(--line); }
 .field-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .field-row + * { margin-top: 10px; }
@@ -416,6 +417,7 @@ mark {
 
 <section class="sheet" id="settingsSheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
   <div class="sheet-head"><h2 id="settingsTitle">Settings</h2><button class="icon-btn" data-close aria-label="Close"><svg class="ic"><use href="#i-close"/></svg></button></div>
+  <p class="version" id="appVersion"></p>
   <div class="field">
     <div class="field-row"><label for="voiceSelect">Voice</label><button class="small-btn" id="testVoiceBtn">Try it</button></div>
     <select id="voiceSelect"></select>
@@ -463,6 +465,9 @@ mark {
 
 <script>
 'use strict';
+/* Change both on every update, so the version in Settings shows whether the phone has the new one */
+const APP_VERSION = '1.0';
+const APP_UPDATED = '2026-12-12';
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 const MAMMOTH = 'https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js';
 const $ = id => document.getElementById(id);
@@ -1663,6 +1668,8 @@ setFollow(settings.follow);
 loadVoices();
 renderHome();
 updateComposeButtons();
+$('appVersion').textContent = 'Avaa version ' + APP_VERSION + ', updated ' +
+  new Date(APP_UPDATED + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 if (!synth) showHomeError('This browser can’t read aloud. Try Safari, Chrome or Edge.');
 </script>
 </body>

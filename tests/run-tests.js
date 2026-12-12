@@ -257,6 +257,9 @@ const fakeSpeech = () => {
 
   // settings
   await page.click('.player-extra [data-sheet="settings"]');
+  ok(/^Avaa version \d+\.\d+, updated \d{1,2} \w{3} \d{4}$/.test(await page.textContent('#appVersion')), 'version shown at the top of Settings: ' + await page.textContent('#appVersion'));
+  await page.waitForTimeout(300);
+  await shot('6a-settings-top');
   await page.click('[data-theme-btn="dark"]');
   await ev(() => setTextSize(24));
   await shot('6-settings-dark');

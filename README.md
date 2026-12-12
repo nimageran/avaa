@@ -22,3 +22,6 @@ A read-aloud tool: paste any text or open a book, and it reads it to you while h
 | `apple-touch-icon.png`, `icon.svg` | The app icon (iPhone home screen and browser tab). |
 | `ROADMAP.md` | Ideas for later improvements. |
 | `tests/` | Browser tests with sample files: `cd tests && npm install && npm test` (needs Playwright with Chromium). Add `--shots` to save screenshots. |
+
+## Version
+The version is shown at the top of Settings. On every change, update `APP_VERSION` and `APP_UPDATED` near the top of the script in `index.html`.
