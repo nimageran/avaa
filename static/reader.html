@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Folio — PDF Reader</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,600;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0e0e10;
+  --surface: #18181c;
+  --surface2: #222228;
+  --surface3: #2c2c35;
+  --border: rgba(255,255,255,0.07);
+  --border2: rgba(255,255,255,0.12);
+  --text: #f0efe8;
+  --text2: #9e9d97;
+  --text3: #5c5c58;
+  --accent: #c9a96e;
+  --accent2: #e8c98e;
+  --accent-dim: rgba(201, 169, 110, 0.15);
+  --accent-dim2: rgba(201, 169, 110, 0.08);
+  --red: #e05252;
+  --green: #52a878;
+  --radius: 14px;
+  --radius-sm: 8px;
+  --player-h: 220px; /* INCREASED to accommodate Streamlit bottom bar */
+  font-family: 'DM Sans', sans-serif;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; height: 100dvh; overflow: hidden; background: var(--bg); color: var(--text); }
+
+/* ── UPLOAD SCREEN ── */
+#uploadScreen {
+  position: fixed; inset: 0; z-index: 100;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: var(--bg); padding: 30px;
+  animation: fadeIn 0.4s ease;
+}
+.upload-logo { font-family: 'Lora', serif; font-size: 2.2rem; font-weight: 600; letter-spacing: -0.5px; margin-bottom: 6px; }
+.upload-logo span { color: var(--accent); }
+.upload-sub { color: var(--text2); font-size: 0.85rem; font-weight: 300; margin-bottom: 48px; letter-spacing: 0.5px; }
+.upload-drop {
+  width: 100%; max-width: 360px; border: 1.5px dashed var(--border2);
+  border-radius: 20px; padding: 40px 20px; text-align: center;
+  cursor: pointer; transition: all 0.25s; background: var(--surface);
+}
+.upload-drop:hover, .upload-drop.drag { border-color: var(--accent); background: var(--accent-dim); }
+.upload-icon { font-size: 3rem; margin-bottom: 14px; opacity: 0.6; }
+.upload-drop h3 { font-family: 'Lora', serif; font-size: 1.1rem; font-weight: 400; margin-bottom: 8px; }
+.upload-drop p { font-size: 0.8rem; color: var(--text2); }
+.upload-btn {
+  margin-top: 20px; width: 100%; max-width: 360px;
+  padding: 16px; background: var(--accent); color: #1a1208;
+  border: none; border-radius: 50px; font-size: 1rem; font-weight: 500;
+  cursor: pointer; font-family: 'DM Sans', sans-serif;
+  transition: opacity 0.2s;
+}
+.upload-btn:hover { opacity: 0.9; }
+#fileInput { display: none; }
+
+/* ── LOADING ── */
+#loadingScreen {
+  display: none; position: fixed; inset: 0; z-index: 99;
+  background: var(--bg); flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px;
+}
+.loader-ring {
+  width: 48px; height: 48px;
+  border: 2px solid var(--surface3);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+.loader-text { color: var(--text2); font-size: 0.85rem; font-weight: 300; }
+.loader-progress { width: 200px; height: 2px; background: var(--surface3); border-radius: 2px; overflow: hidden; }
+.loader-fill { height: 100%; background: var(--accent); width: 0%; transition: width 0.3s; }
+
+/* ── MAIN APP ── */
+#app { display: none; height: 100%; flex-direction: column; }
+
+/* ── TOP BAR ── */
+#topBar {
+  background: var(--surface); border-bottom: 1px solid var(--border);
+  padding: 10px 16px; display: flex; align-items: center;
+  gap: 10px; flex-shrink: 0; z-index: 20;
+}
+.book-title-bar {
+  flex: 1; min-width: 0;
+  font-family: 'Lora', serif; font-size: 0.9rem; font-weight: 400;
+  color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.icon-btn {
+  background: var(--surface2); border: 1px solid var(--border);
+  color: var(--text2); width: 36px; height: 36px;
+  border-radius: var(--radius-sm); display: flex; align-items: center;
+  justify-content: center; cursor: pointer; flex-shrink: 0;
+  font-size: 1rem; transition: all 0.2s;
+}
+.icon-btn:hover { background: var(--surface3); color: var(--text); }
+.icon-btn.active { background: var(--accent-dim); color: var(--accent); border-color: var(--accent); }
+
+/* ── VIEWER ── */
+#viewerWrap {
+  flex: 1; overflow-y: auto; overflow-x: hidden;
+  display: flex; justify-content: center;
+  padding: 16px 10px; background: var(--bg);
+  padding-bottom: calc(var(--player-h) + 20px);
+  scroll-behavior: smooth;
+}
+#pdfCanvas {
+  max-width: 100%; height: auto;
+  border-radius: 6px;
+  box-shadow: 0 8px 40px rgba(0,0,0,0.5);
+  display: block;
+}
+.page-indicator {
+  position: fixed; top: 58px; right: 14px;
+  background: rgba(14,14,16,0.85); backdrop-filter: blur(8px);
+  border: 1px solid var(--border); border-radius: 20px;
+  padding: 4px 10px; font-size: 0.72rem; color: var(--text2); z-index: 15;
+  font-weight: 500; letter-spacing: 0.3px;
+  transition: opacity 0.3s; pointer-events: none;
+}
+
+/* ── KINDLE TAP ZONES ── */
+.kindle-zone {
+  position: fixed;
+  top: 60px; 
+  bottom: var(--player-h);
+  width: 20%;
+  z-index: 10;
+}
+.kindle-zone.left { left: 0; }
+.kindle-zone.right { right: 0; }
+
+/* ── SIDE PANELS ── */
+.panel {
+  position: fixed; top: 0; right: -100%; width: 85%; max-width: 320px;
+  height: 100%; background: var(--surface);
+  border-left: 1px solid var(--border); z-index: 50;
+  display: flex; flex-direction: column;
+  transition: right 0.3s cubic-bezier(0.4,0,0.2,1);
+}
+.panel.open { right: 0; }
+.panel-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 49;
+  display: none; backdrop-filter: blur(2px);
+}
+.panel-overlay.open { display: block; }
+.panel-header {
+  padding: 18px 16px 14px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
+}
+.panel-header h3 { font-family: 'Lora', serif; font-size: 1rem; font-weight: 600; }
+.panel-close { background: none; border: none; color: var(--text2); font-size: 1.3rem; cursor: pointer; padding: 4px; }
+.panel-body { flex: 1; overflow-y: auto; padding: 12px; }
+
+/* TOC items */
+.toc-item {
+  padding: 10px 12px; border-radius: var(--radius-sm);
+  cursor: pointer; font-size: 0.85rem; color: var(--text2);
+  border-bottom: 1px solid var(--border); transition: all 0.15s;
+  display: flex; align-items: center; gap: 10px;
+}
+.toc-item:hover { background: var(--surface2); color: var(--text); }
+.toc-item.active { color: var(--accent); background: var(--accent-dim2); }
+.toc-page { margin-left: auto; font-size: 0.75rem; color: var(--text3); flex-shrink: 0; }
+
+/* Bookmarks */
+.bookmark-item {
+  padding: 10px 12px; border-radius: var(--radius-sm);
+  cursor: pointer; font-size: 0.83rem; color: var(--text2);
+  border-bottom: 1px solid var(--border); transition: all 0.15s;
+  display: flex; align-items: center; gap: 8px;
+}
+.bookmark-item:hover { background: var(--surface2); color: var(--text); }
+.bookmark-item .bm-page { font-size: 0.72rem; color: var(--accent); font-weight: 500; }
+.bookmark-item .bm-del { margin-left: auto; color: var(--red); font-size: 0.75rem; padding: 2px 6px; background: none; border: none; cursor: pointer; }
+.no-items { padding: 30px 12px; text-align: center; color: var(--text3); font-size: 0.85rem; }
+
+/* Settings panel */
+.setting-row { padding: 14px 12px; border-bottom: 1px solid var(--border); }
+.setting-label { font-size: 0.78rem; color: var(--text3); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 10px; }
+.setting-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip {
+  padding: 6px 14px; border-radius: 20px; font-size: 0.8rem;
+  background: var(--surface2); border: 1px solid var(--border);
+  cursor: pointer; color: var(--text2); transition: all 0.2s;
+}
+.chip.active { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+.setting-slider { width: 100%; accent-color: var(--accent); }
+.setting-val { font-size: 0.82rem; color: var(--accent); font-weight: 500; float: right; }
+
+/* ── KARAOKE / SUBTITLE BOX ── */
+#karaokeBox {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(var(--player-h) + 10px);
+  width: calc(100% - 20px); max-width: 600px;
+  background: rgba(14,14,16,0.92); backdrop-filter: blur(16px);
+  border: 1px solid var(--border2); border-radius: 16px;
+  padding: 14px 18px; z-index: 25; min-height: 60px;
+  display: flex; align-items: center; justify-content: center;
+  text-align: center;
+}
+#karaokeText {
+  font-family: 'Lora', serif; font-size: 1rem; line-height: 1.6;
+  color: var(--text2); font-style: italic;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+#karaokeText .highlight { color: var(--accent2); font-style: normal; }
+#karaokeBox.hidden { opacity: 0; pointer-events: none; }
+
+/* ── PLAYER DECK (Streamlit Dodge Patch) ── */
+#playerDeck {
+  position: fixed; bottom: 0; left: 0; right: 0;
+  height: var(--player-h); background: var(--surface);
+  border-top: 1px solid var(--border); z-index: 30;
+  display: flex; flex-direction: column; justify-content: flex-start; gap: 20px;
+  /* ADDED 45px padding to dodge the Streamlit Manage App bar */
+  padding: 14px 18px 45px; 
+}
+
+/* Progress area */
+.progress-area { display: flex; align-items: center; gap: 10px; }
+#scrubber {
+  flex: 1; -webkit-appearance: none; appearance: none;
+  height: 3px; border-radius: 3px; outline: none;
+  background: linear-gradient(to right, var(--accent) var(--pct,0%), var(--surface3) var(--pct,0%));
+}
+#scrubber::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 14px; height: 14px;
+  border-radius: 50%; background: var(--accent); cursor: pointer;
+}
+.time-label { font-size: 0.72rem; color: var(--text3); min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
+
+/* Controls row */
+.controls-row { display: flex; align-items: center; justify-content: space-between; }
+
+/* Left — voice + speed */
+.ctl-group { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.mini-select {
+  background: var(--surface2); color: var(--text2);
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  padding: 6px 8px; font-size: 0.75rem; outline: none;
+  font-family: 'DM Sans', sans-serif;
+}
+#voiceSelect { max-width: 108px; }
+#speedSelect { max-width: 64px; }
+
+/* Center — main play controls */
+.play-row { display: flex; align-items: center; gap: 14px; }
+.ctl-btn {
+  background: var(--surface2); border: 1px solid var(--border);
+  color: var(--text2); border-radius: 50%; display: flex;
+  align-items: center; justify-content: center; cursor: pointer;
+  transition: all 0.18s; flex-shrink: 0;
+}
+.ctl-btn:active { transform: scale(0.92); }
+.ctl-btn.sm { width: 36px; height: 36px; font-size: 0.9rem; }
+.ctl-btn.lg { width: 52px; height: 52px; font-size: 1.4rem; background: var(--accent); color: #1a1208; border-color: var(--accent); }
+.ctl-btn.lg:hover { background: var(--accent2); }
+
+/* Right — extras */
+.extras-group { display: flex; align-items: center; gap: 6px; }
+.extra-btn {
+  width: 34px; height: 34px; border-radius: var(--radius-sm);
+  background: var(--surface2); border: 1px solid var(--border);
+  color: var(--text2); display: flex; align-items: center;
+  justify-content: center; cursor: pointer; font-size: 0.85rem;
+  transition: all 0.18s;
+}
+.extra-btn:hover { background: var(--surface3); color: var(--text); }
+.extra-btn.on { background: var(--accent-dim); color: var(--accent); border-color: var(--accent); }
+
+/* Page jump pill */
+.page-jump-pill {
+  display: flex; align-items: center; background: var(--surface2);
+  border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden;
+}
+.page-jump-pill input {
+  width: 38px; background: none; border: none; color: var(--text);
+  text-align: center; font-size: 0.8rem; padding: 6px 4px;
+  font-family: 'DM Sans', sans-serif; outline: none;
+}
+.page-jump-pill button {
+  background: var(--accent); color: #1a1208; border: none;
+  padding: 0 8px; height: 32px; font-size: 0.78rem; font-weight: 500;
+  cursor: pointer; font-family: 'DM Sans', sans-serif;
+}
+
+/* ── DRIVE MODE ── */
+#driveMode {
+  display: none; position: fixed; inset: 0; z-index: 200;
+  background: #000; flex-direction: column; align-items: center; justify-content: center;
+}
+.drive-text {
+  font-family: 'Lora', serif; font-size: 1.1rem; color: #fff;
+  max-width: 85%; text-align: center; line-height: 1.7; margin-bottom: 36px;
+  font-style: italic;
+}
+.drive-controls { display: flex; gap: 30px; align-items: center; }
+.drive-btn-big {
+  width: 70px; height: 70px; border-radius: 50%;
+  background: #1a1a1a; border: 1px solid #333;
+  color: #ccc; font-size: 1.6rem;
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.drive-btn-big.play { width: 86px; height: 86px; background: #c9a96e; color: #1a1208; border: none; font-size: 2rem; }
+.drive-exit {
+  position: absolute; bottom: 50px; left: 50%; transform: translateX(-50%);
+  background: #111; color: #777; border: 1px solid #222;
+  padding: 12px 28px; border-radius: 30px; font-family: 'DM Sans', sans-serif;
+  font-size: 0.85rem; cursor: pointer;
+}
+.drive-time {
+  position: absolute; top: 40px; color: #444; font-size: 0.8rem;
+  font-family: 'DM Sans', sans-serif; text-align: center; width: 100%;
+}
+
+/* ── PAGE INPUT OVERLAY ── */
+#jumpOverlay {
+  display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75);
+  z-index: 60; align-items: center; justify-content: center;
+}
+#jumpOverlay.open { display: flex; }
+.jump-dialog {
+  background: var(--surface); border: 1px solid var(--border2);
+  border-radius: 20px; padding: 24px; width: 260px; text-align: center;
+}
+.jump-dialog h4 { font-family: 'Lora', serif; margin-bottom: 16px; }
+.jump-dialog input {
+  width: 100%; background: var(--surface2); border: 1px solid var(--border2);
+  color: var(--text); border-radius: var(--radius-sm); padding: 12px;
+  font-size: 1.2rem; text-align: center; outline: none;
+  font-family: 'DM Sans', sans-serif; margin-bottom: 16px;
+}
+.jump-dialog .btn-row { display: flex; gap: 10px; }
+.jump-dialog button { flex: 1; padding: 12px; border-radius: 10px; border: none; cursor: pointer; font-family: 'DM Sans', sans-serif; font-size: 0.9rem; }
+.jump-dialog .btn-go { background: var(--accent); color: #1a1208; font-weight: 500; }
+.jump-dialog .btn-cancel { background: var(--surface3); color: var(--text2); }
+
+/* ── ANIMATIONS ── */
+@keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes sentPop { 0% { transform: scale(1); } 50% { transform: scale(1.02); } 100% { transform: scale(1); } }
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--surface3); border-radius: 4px; }
+
+/* ── THEME: SEPIA ── */
+body.sepia { --bg: #f5ede0; --surface: #ede3d2; --surface2: #e5d8c5; --surface3: #d9c9b0; --border: rgba(0,0,0,0.08); --border2: rgba(0,0,0,0.15); --text: #3a2e1e; --text2: #7a6a52; --text3: #b0a090; --accent: #8b5e2e; --accent2: #a06d38; --accent-dim: rgba(139,94,46,0.12); --accent-dim2: rgba(139,94,46,0.06); }
+
+/* ── THEME: PAPER WHITE ── */
+body.paper { --bg: #fafaf8; --surface: #f3f3ef; --surface2: #eaeae5; --surface3: #ddddd7; --border: rgba(0,0,0,0.07); --border2: rgba(0,0,0,0.13); --text: #1a1a18; --text2: #6b6b65; --text3: #b0b0a8; --accent: #2563eb; --accent2: #3b82f6; --accent-dim: rgba(37,99,235,0.1); --accent-dim2: rgba(37,99,235,0.05); }
+</style>
+</head>
+<body>
+
+<div id="uploadScreen">
+  <div class="upload-logo">fo<span>li</span>o</div>
+  <div class="upload-sub">intelligent audio reader</div>
+  <div class="upload-drop" id="dropZone" onclick="document.getElementById('fileInput').click()">
+    <div class="upload-icon">📖</div>
+    <h3>Drop your book here</h3>
+    <p>PDF files only · Any size</p>
+  </div>
+  <input type="file" id="fileInput" accept=".pdf">
+  <button class="upload-btn" onclick="document.getElementById('fileInput').click()">Choose File</button>
+</div>
+
+<div id="loadingScreen">
+  <div class="loader-ring"></div>
+  <div class="loader-progress"><div class="loader-fill" id="loadFill"></div></div>
+  <div class="loader-text" id="loadText">Opening book…</div>
+</div>
+
+<div id="app">
+
+  <div id="topBar">
+    <button class="icon-btn" onclick="openPanel('toc')" title="Table of Contents">☰</button>
+    <div class="book-title-bar" id="bookTitle">—</div>
+    <button class="icon-btn" onclick="addBookmark()" id="bmBtn" title="Bookmark">🔖</button>
+    <button class="icon-btn" onclick="openPanel('settings')" title="Settings">⚙</button>
+  </div>
+
+  <div class="page-indicator" id="pageIndicator">1 / 1</div>
+
+  <div id="viewerWrap">
+    <canvas id="pdfCanvas"></canvas>
+  </div>
+
+  <div class="kindle-zone left" onclick="kindleTurn(-1)"></div>
+  <div class="kindle-zone right" onclick="kindleTurn(1)"></div>
+
+  <div id="karaokeBox">
+    <div id="karaokeText">Load a book to start reading.</div>
+  </div>
+
+  <div id="playerDeck">
+    <div class="progress-area">
+      <span class="time-label" id="sentPos">0</span>
+      <input type="range" id="scrubber" min="0" max="100" value="0" step="1">
+      <span class="time-label" id="sentTot">0</span>
+    </div>
+
+    <div class="controls-row">
+      <div class="ctl-group">
+        <select class="mini-select" id="voiceSelect"></select>
+        <select class="mini-select" id="speedSelect" onchange="changeSpeed(this.value)">
+          <option value="0.7">0.7×</option>
+          <option value="0.85">0.85×</option>
+          <option value="1.0" selected>1×</option>
+          <option value="1.25">1.25×</option>
+          <option value="1.5">1.5×</option>
+          <option value="1.75">1.75×</option>
+          <option value="2.0">2×</option>
+        </select>
+      </div>
+
+      <div class="play-row">
+        <button class="ctl-btn sm" onclick="skipSentence(-5)" title="Back 5">⏪</button>
+        <button class="ctl-btn sm" onclick="skipSentence(-1)" title="Back 1">⏮</button>
+        <button class="ctl-btn lg" id="playBtn" onclick="togglePlay()">▶</button>
+        <button class="ctl-btn sm" onclick="skipSentence(1)" title="Next 1">⏭</button>
+        <button class="ctl-btn sm" onclick="skipSentence(5)" title="Next 5">⏩</button>
+      </div>
+
+      <div class="extras-group">
+        <button class="extra-btn" onclick="openPanel('bookmarks')" title="Bookmarks">📚</button>
+        <button class="extra-btn on" id="karaokeTgl" onclick="toggleKaraoke()" title="Reading text">👁</button>
+        <button class="extra-btn" onclick="openJump()" title="Jump to page">↗</button>
+        <button class="extra-btn" onclick="toggleDrive()" title="Drive mode">🚗</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="panel-overlay" id="overlay" onclick="closePanels()"></div>
+
+<div class="panel" id="tocPanel">
+  <div class="panel-header">
+    <h3>Contents</h3>
+    <button class="panel-close" onclick="closePanels()">✕</button>
+  </div>
+  <div class="panel-body" id="tocBody">
+    <div class="no-items">No table of contents found.<br>Use the page jump button to navigate.</div>
+  </div>
+</div>
+
+<div class="panel" id="bkPanel">
+  <div class="panel-header">
+    <h3>Bookmarks</h3>
+    <button class="panel-close" onclick="closePanels()">✕</button>
+  </div>
+  <div class="panel-body" id="bkBody">
+    <div class="no-items" id="bkEmpty">No bookmarks yet.<br>Tap 🔖 while reading to save a spot.</div>
+  </div>
+</div>
+
+<div class="panel" id="settingsPanel">
+  <div class="panel-header">
+    <h3>Settings</h3>
+    <button class="panel-close" onclick="closePanels()">✕</button>
+  </div>
+  <div class="panel-body">
+    <div class="setting-row">
+      <div class="setting-label">Theme</div>
+      <div class="setting-chips">
+        <div class="chip active" onclick="setTheme('dark',this)">Dark</div>
+        <div class="chip" onclick="setTheme('sepia',this)">Sepia</div>
+        <div class="chip" onclick="setTheme('paper',this)">Paper</div>
+      </div>
+    </div>
+    <div class="setting-row">
+      <div class="setting-label">PDF Zoom <span class="setting-val" id="zoomVal">1.5×</span></div>
+      <input type="range" class="setting-slider" id="zoomSlider" min="1.0" max="2.5" step="0.1" value="1.5" oninput="changeZoom(this.value)">
+    </div>
+    <div class="setting-row">
+      <div class="setting-label">Reading font size <span class="setting-val" id="fontVal">1rem</span></div>
+      <input type="range" class="setting-slider" id="fontSlider" min="0.8" max="1.4" step="0.05" value="1.0" oninput="changeFontSize(this.value)">
+    </div>
+    <div class="setting-row">
+      <div class="setting-label">Auto-scroll on sentence</div>
+      <div class="setting-chips">
+        <div class="chip active" id="autoscrollOn" onclick="setAutoScroll(true)">On</div>
+        <div class="chip" id="autoscrollOff" onclick="setAutoScroll(false)">Off</div>
+      </div>
+    </div>
+    <div class="setting-row">
+      <div class="setting-label">Sentence pause (ms) <span class="setting-val" id="pauseVal">350ms</span></div>
+      <input type="range" class="setting-slider" min="0" max="800" step="50" value="350" oninput="changePause(this.value)">
+    </div>
+    <div class="setting-row" style="border:none;">
+      <div class="setting-label">Open new book</div>
+      <button onclick="resetApp()" style="width:100%;padding:12px;background:var(--surface3);color:var(--text2);border:none;border-radius:10px;font-family:'DM Sans',sans-serif;cursor:pointer;font-size:0.9rem;margin-top:6px;">Load Different Book</button>
+    </div>
+  </div>
+</div>
+
+<div id="jumpOverlay">
+  <div class="jump-dialog">
+    <h4>Jump to page</h4>
+    <input type="number" id="jumpInput" min="1" placeholder="Page #" oninput="clampJump()">
+    <div class="btn-row">
+      <button class="btn-cancel" onclick="closeJump()">Cancel</button>
+      <button class="btn-go" onclick="execJump()">Go</button>
+    </div>
+  </div>
+</div>
+
+<div id="driveMode">
+  <div class="drive-time" id="driveTime"></div>
+  <div class="drive-text" id="driveText">Tap play to start.</div>
+  <div class="drive-controls">
+    <button class="drive-btn-big" onclick="skipSentence(-1)">⏮</button>
+    <button class="drive-btn-big play" id="drivePbtn" onclick="togglePlay()">▶</button>
+    <button class="drive-btn-big" onclick="skipSentence(1)">⏭</button>
+  </div>
+  <button class="drive-exit" onclick="toggleDrive()">Exit Drive Mode</button>
+</div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+/* ─────────── STATE ─────────── */
+let pdfDoc = null;
+let sentences = [];       
+let idx = 0;
+let isPlaying = false;
+let currentRate = 1.0;
+let currentZoom = 1.5;
+let pauseMs = 350;
+let autoScroll = true;
+let karaokeVisible = true;
+let bookmarks = [];       
+let currentPage = 1;
+let isRendering = false;
+let driveOpen = false;
+let driveClockInterval = null;
+let readingTimeout = null;
+
+/* ─────────── DRAG + FILE INPUT ─────────── */
+const dropZone = document.getElementById('dropZone');
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault(); dropZone.classList.remove('drag');
+  const f = e.dataTransfer.files[0];
+  if (f && f.type === 'application/pdf') loadPDF(f);
+});
+
+document.getElementById('fileInput').addEventListener('change', e => {
+  if (e.target.files[0]) loadPDF(e.target.files[0]);
+});
+
+/* ─────────── LOAD PDF ─────────── */
+async function loadPDF(file) {
+  show('loadingScreen'); hide('uploadScreen');
+  setLoad(5, 'Reading file…');
+  const buf = await file.arrayBuffer();
+  setLoad(20, 'Parsing PDF…');
+  pdfDoc = await pdfjsLib.getDocument(new Uint8Array(buf)).promise;
+  document.getElementById('bookTitle').textContent = file.name.replace('.pdf','');
+  document.getElementById('jumpInput').max = pdfDoc.numPages;
+  setLoad(40, 'Rendering first page…');
+  await renderPage(1);
+  setLoad(60, 'Extracting text…');
+  await extractAllText();
+  setLoad(85, 'Loading outline…');
+  await loadOutline();
+  loadVoices();
+  setLoad(100, 'Ready!');
+  setTimeout(() => { hide('loadingScreen'); show('app'); }, 400);
+}
+
+function setLoad(pct, msg) {
+  document.getElementById('loadFill').style.width = pct + '%';
+  document.getElementById('loadText').textContent = msg;
+}
+
+/* ─────────── RENDER PAGE ─────────── */
+async function renderPage(n) {
+  if (isRendering || !pdfDoc) return;
+  isRendering = true;
+  currentPage = n;
+  document.getElementById('pageIndicator').textContent = n + ' / ' + pdfDoc.numPages;
+  document.getElementById('jumpInput').value = n;
+  const page = await pdfDoc.getPage(n);
+  const vp = page.getViewport({ scale: currentZoom });
+  const canvas = document.getElementById('pdfCanvas');
+  canvas.width = vp.width; canvas.height = vp.height;
+  await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+  isRendering = false;
+}
+
+/* ─────────── EXTRACT TEXT ─────────── */
+async function extractAllText() {
+  sentences = [];
+  const total = pdfDoc.numPages;
+  for (let i = 1; i <= total; i++) {
+    setLoad(60 + Math.round((i/total)*20), `Reading page ${i}/${total}…`);
+    const page = await pdfDoc.getPage(i);
+    const tc = await page.getTextContent();
+    const raw = tc.items.map(it => it.str).join(' ').replace(/\s+/g,' ').trim();
+    const sents = raw.match(/[^.!?…]+[.!?…]+(?:\s|$)/g) || (raw.length > 2 ? [raw] : []);
+    sents.forEach(s => { if (s.trim().length > 3) sentences.push({ text: s.trim(), page: i }); });
+  }
+  const scrubber = document.getElementById('scrubber');
+  scrubber.max = Math.max(0, sentences.length - 1);
+  document.getElementById('sentTot').textContent = sentences.length;
+  updateScrubberFill();
+  updateUI();
+}
+
+/* ─────────── KINDLE PAGE TURNS ─────────── */
+async function kindleTurn(dir) {
+  if (isRendering || !pdfDoc) return;
+  let target = currentPage + dir;
+  if (target >= 1 && target <= pdfDoc.numPages) {
+    await jumpToPage(target);
+    document.getElementById('viewerWrap').scrollTop = 0;
+  }
+}
+
+/* ─────────── TOC / OUTLINE ─────────── */
+async function loadOutline() {
+  try {
+    const outline = await pdfDoc.getOutline();
+    if (!outline || outline.length === 0) return;
+    const body = document.getElementById('tocBody');
+    body.innerHTML = '';
+    renderOutline(outline, body, 0);
+  } catch(e) {}
+}
+
+function renderOutline(items, container, depth) {
+  items.forEach(item => {
+    const div = document.createElement('div');
+    div.className = 'toc-item';
+    div.style.paddingLeft = (12 + depth*16) + 'px';
+    div.textContent = item.title || '—';
+    const pg = document.createElement('span');
+    pg.className = 'toc-page'; pg.textContent = '→';
+    div.appendChild(pg);
+    div.onclick = async () => {
+      if (item.dest) {
+        try {
+          let dest = item.dest;
+          if (typeof dest === 'string') dest = await pdfDoc.getDestination(dest);
+          const ref = dest[0];
+          const pageIdx = await pdfDoc.getPageIndex(ref);
+          jumpToPage(pageIdx + 1);
+          pg.textContent = (pageIdx+1);
+        } catch(e) {}
+      }
+      closePanels();
+      document.querySelectorAll('.toc-item').forEach(el => el.classList.remove('active'));
+      div.classList.add('active');
+    };
+    container.appendChild(div);
+    if (item.items && item.items.length) renderOutline(item.items, container, depth+1);
+  });
+}
+
+/* ─────────── VOICES ─────────── */
+function loadVoices() {
+  const voices = speechSynthesis.getVoices().filter(v => v.lang.startsWith('en'));
+  const sel = document.getElementById('voiceSelect');
+  sel.innerHTML = '';
+  voices.forEach((v, i) => {
+    const opt = document.createElement('option');
+    opt.value = i;
+    opt.textContent = v.name.length > 14 ? v.name.substring(0,14)+'…' : v.name;
+    sel.appendChild(opt);
+  });
+}
+speechSynthesis.onvoiceschanged = loadVoices;
+
+/* ─────────── PLAYBACK ─────────── */
+function togglePlay() {
+  if (!sentences.length) return;
+  isPlaying = !isPlaying;
+  const icon = isPlaying ? '⏸' : '▶';
+  document.getElementById('playBtn').textContent = icon;
+  document.getElementById('drivePbtn').textContent = icon;
+  if (isPlaying) speakCurrent();
+  else { speechSynthesis.cancel(); clearTimeout(readingTimeout); }
+}
+
+function speakCurrent() {
+  if (idx >= sentences.length) { isPlaying = false; document.getElementById('playBtn').textContent = '▶'; return; }
+  updateUI();
+  speechSynthesis.cancel();
+  const utt = new SpeechSynthesisUtterance(sentences[idx].text);
+  utt.rate = currentRate;
+  const voices = speechSynthesis.getVoices().filter(v => v.lang.startsWith('en'));
+  const vi = parseInt(document.getElementById('voiceSelect').value);
+  if (voices[vi]) utt.voice = voices[vi];
+  utt.onend = () => {
+    if (isPlaying) { idx++; readingTimeout = setTimeout(speakCurrent, pauseMs); }
+  };
+  speechSynthesis.speak(utt);
+}
+
+function skipSentence(n) {
+  idx = Math.max(0, Math.min(sentences.length-1, idx+n));
+  updateUI();
+  if (isPlaying) speakCurrent();
+}
+
+function changeSpeed(v) { currentRate = parseFloat(v); if (isPlaying) speakCurrent(); }
+
+/* ─────────── UI SYNC ─────────── */
+async function updateUI() {
+  if (!sentences.length) return;
+  const s = sentences[idx];
+  
+  if (s.page !== currentPage) {
+    await renderPage(s.page);
+    document.getElementById('viewerWrap').scrollTop = 0; 
+  }
+
+  // Karaoke
+  document.getElementById('karaokeText').innerHTML = `<span class="highlight">${s.text}</span>`;
+  if (driveOpen) document.getElementById('driveText').textContent = s.text;
+
+  // Scrubber
+  const scrubber = document.getElementById('scrubber');
+  scrubber.value = idx;
+  updateScrubberFill();
+  document.getElementById('sentPos').textContent = idx+1;
+  document.getElementById('sentTot').textContent = sentences.length;
+}
+
+function updateScrubberFill() {
+  const s = document.getElementById('scrubber');
+  const pct = (s.max > 0 ? (s.value / s.max) * 100 : 0).toFixed(1) + '%';
+  s.style.setProperty('--pct', pct);
+}
+
+document.getElementById('scrubber').addEventListener('input', function() {
+  idx = parseInt(this.value);
+  updateScrubberFill();
+  updateUI();
+  if (isPlaying) speakCurrent();
+});
+
+/* ─────────── PAGE JUMP (Interrupt & Override Patch) ─────────── */
+async function jumpToPage(n) {
+  if (!pdfDoc || n < 1 || n > pdfDoc.numPages) return;
+
+  // 1. Intercept and kill the current audio to prevent ghost-reading
+  let wasPlaying = isPlaying;
+  if (wasPlaying) {
+    isPlaying = false; // Safely detaches the auto-continue loop
+    speechSynthesis.cancel();
+    clearTimeout(readingTimeout);
+  }
+
+  // 2. Render the new page visually
+  await renderPage(n);
+
+  // 3. Find the first sentence of the new page
+  const fi = sentences.findIndex(s => s.page === n);
+  if (fi !== -1) { 
+    idx = fi; 
+    updateUI(); 
+    
+    // 4. Instantly reignite the audio on the new sentence
+    if (wasPlaying) {
+      isPlaying = true;
+      speakCurrent();
+    }
+  } else {
+    // If the page is just a blank picture with no text, keep state
+    if (wasPlaying) isPlaying = true; 
+  }
+}
+
+function openJump() { document.getElementById('jumpOverlay').classList.add('open'); document.getElementById('jumpInput').focus(); }
+function closeJump() { document.getElementById('jumpOverlay').classList.remove('open'); }
+function clampJump() {
+  if (!pdfDoc) return;
+  const el = document.getElementById('jumpInput');
+  if (parseInt(el.value) > pdfDoc.numPages) el.value = pdfDoc.numPages;
+}
+function execJump() {
+  const n = parseInt(document.getElementById('jumpInput').value);
+  jumpToPage(n); closeJump();
+}
+
+/* ─────────── BOOKMARKS ─────────── */
+function addBookmark() {
+  const label = `Page ${currentPage} · §${idx+1}`;
+  bookmarks.push({ page: currentPage, sentIdx: idx, label });
+  renderBookmarks();
+  const btn = document.getElementById('bmBtn');
+  btn.textContent = '✅'; setTimeout(() => btn.textContent = '🔖', 1000);
+}
+
+function renderBookmarks() {
+  const body = document.getElementById('bkBody');
+  const empty = document.getElementById('bkEmpty');
+  body.innerHTML = '';
+  if (!bookmarks.length) { body.appendChild(empty); return; }
+  bookmarks.forEach((bm, i) => {
+    const div = document.createElement('div');
+    div.className = 'bookmark-item';
+    div.innerHTML = `<span class="bm-page">P${bm.page}</span><span style="flex:1">${bm.label}</span>`;
+    div.onclick = (e) => { if (!e.target.classList.contains('bm-del')) { idx = bm.sentIdx; jumpToPage(bm.page); closePanels(); if(isPlaying) speakCurrent(); } };
+    const del = document.createElement('button');
+    del.className = 'bm-del'; del.textContent = '✕';
+    del.onclick = (e) => { e.stopPropagation(); bookmarks.splice(i,1); renderBookmarks(); };
+    div.appendChild(del);
+    body.appendChild(div);
+  });
+}
+
+/* ─────────── PANELS ─────────── */
+function openPanel(name) {
+  closePanels();
+  const map = { toc: 'tocPanel', bookmarks: 'bkPanel', settings: 'settingsPanel' };
+  document.getElementById(map[name]).classList.add('open');
+  document.getElementById('overlay').classList.add('open');
+  if (name === 'bookmarks') renderBookmarks();
+}
+function closePanels() {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('open'));
+  document.getElementById('overlay').classList.remove('open');
+}
+
+/* ─────────── KARAOKE TOGGLE ─────────── */
+function toggleKaraoke() {
+  karaokeVisible = !karaokeVisible;
+  document.getElementById('karaokeBox').classList.toggle('hidden', !karaokeVisible);
+  document.getElementById('karaokeTgl').classList.toggle('on', karaokeVisible);
+}
+
+/* ─────────── DRIVE MODE ─────────── */
+function toggleDrive() {
+  driveOpen = !driveOpen;
+  const dm = document.getElementById('driveMode');
+  dm.style.display = driveOpen ? 'flex' : 'none';
+  if (driveOpen) {
+    driveClockInterval = setInterval(() => {
+      document.getElementById('driveTime').textContent = new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+    }, 1000);
+    updateUI();
+  } else {
+    clearInterval(driveClockInterval);
+  }
+}
+
+/* ─────────── SETTINGS ─────────── */
+function setTheme(t, el) {
+  document.body.className = (t === 'dark') ? '' : t;
+  document.querySelectorAll('.chip').forEach(c => {
+    if (c.parentElement === el.parentElement) c.classList.remove('active');
+  });
+  el.classList.add('active');
+}
+
+function changeZoom(v) {
+  currentZoom = parseFloat(v);
+  document.getElementById('zoomVal').textContent = parseFloat(v).toFixed(1)+'×';
+  renderPage(currentPage);
+}
+
+function changeFontSize(v) {
+  document.getElementById('karaokeText').style.fontSize = parseFloat(v).toFixed(2)+'rem';
+  document.getElementById('fontVal').textContent = parseFloat(v).toFixed(2)+'rem';
+}
+
+function setAutoScroll(v) {
+  autoScroll = v;
+  document.getElementById('autoscrollOn').classList.toggle('active', v);
+  document.getElementById('autoscrollOff').classList.toggle('active', !v);
+}
+
+function changePause(v) {
+  pauseMs = parseInt(v);
+  document.getElementById('pauseVal').textContent = v + 'ms';
+}
+
+/* ─────────── RESET ─────────── */
+function resetApp() {
+  speechSynthesis.cancel(); isPlaying = false; pdfDoc = null; sentences = []; idx = 0; bookmarks = [];
+  hide('app'); show('uploadScreen');
+  document.getElementById('fileInput').value = '';
+  closePanels();
+}
+
+/* ─────────── KEYBOARD (desktop) ─────────── */
+document.addEventListener('keydown', e => {
+  if (document.getElementById('jumpOverlay').classList.contains('open')) return;
+  if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+  if (e.code === 'ArrowRight') skipSentence(1);
+  if (e.code === 'ArrowLeft') skipSentence(-1);
+  if (e.code === 'KeyB') addBookmark();
+});
+
+/* ─────────── JUMP DIALOG ENTER ─────────── */
+document.getElementById('jumpInput').addEventListener('keydown', e => { if (e.key === 'Enter') execJump(); });
+
+/* ─────────── HELPERS ─────────── */
+function show(id) { const el = document.getElementById(id); el.style.display = 'flex'; }
+function hide(id) { document.getElementById(id).style.display = 'none'; }
+</script>
+</body>
+</html>
