@@ -19,6 +19,3 @@ A PDF reader that reads books aloud, sentence by sentence, and shows the page an
 |---|---|
 | `index.html` | The whole tool, in one file. |
 | `tests/` | Browser tests with sample files: `cd tests && npm install && npm test` (needs Playwright with Chromium). Add `--shots` to save screenshots. |
-
-## Using it inside Streamlit
-Copy `index.html` into the Streamlit app as `static/reader.html` and load it with `components.html(...)`, as the existing `Audio_Reader.py` page does.
