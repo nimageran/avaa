@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Folio — PDF Reader</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -24,6 +24,7 @@
   --accent-dim2: rgba(201, 169, 110, 0.08);
   --red: #e05252;
   --green: #52a878;
+  --overlay: rgba(14,14,16,0.92);
   --radius: 14px;
   --radius-sm: 8px;
   --player-h: 220px; /* INCREASED to accommodate Streamlit bottom bar */
@@ -31,6 +32,7 @@
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+button, select, .chip, .kindle-zone { touch-action: manipulation; }
 html, body { height: 100%; height: 100dvh; overflow: hidden; background: var(--bg); color: var(--text); }
 
 /* ── UPLOAD SCREEN ── */
@@ -61,6 +63,7 @@ html, body { height: 100%; height: 100dvh; overflow: hidden; background: var(--b
 }
 .upload-btn:hover { opacity: 0.9; }
 #fileInput { display: none; }
+.upload-error { margin-top: 16px; max-width: 360px; text-align: center; color: var(--red); font-size: 0.85rem; min-height: 1.2em; }
 
 /* ── LOADING ── */
 #loadingScreen {
@@ -106,7 +109,7 @@ html, body { height: 100%; height: 100dvh; overflow: hidden; background: var(--b
 /* ── VIEWER ── */
 #viewerWrap {
   flex: 1; overflow-y: auto; overflow-x: hidden;
-  display: flex; justify-content: center;
+  display: flex; justify-content: center; align-items: flex-start; /* don't stretch (distort) the page */
   padding: 16px 10px; background: var(--bg);
   padding-bottom: calc(var(--player-h) + 20px);
   scroll-behavior: smooth;
@@ -200,7 +203,7 @@ html, body { height: 100%; height: 100dvh; overflow: hidden; background: var(--b
   position: fixed; left: 50%; transform: translateX(-50%);
   bottom: calc(var(--player-h) + 10px);
   width: calc(100% - 20px); max-width: 600px;
-  background: rgba(14,14,16,0.92); backdrop-filter: blur(16px);
+  background: var(--overlay); backdrop-filter: blur(16px);
   border: 1px solid var(--border2); border-radius: 16px;
   padding: 14px 18px; z-index: 25; min-height: 60px;
   display: flex; align-items: center; justify-content: center;
@@ -219,7 +222,7 @@ html, body { height: 100%; height: 100dvh; overflow: hidden; background: var(--b
   position: fixed; bottom: 0; left: 0; right: 0;
   height: var(--player-h); background: var(--surface);
   border-top: 1px solid var(--border); z-index: 30;
-  display: flex; flex-direction: column; justify-content: flex-start; gap: 20px;
+  display: flex; flex-direction: column; justify-content: flex-start; gap: 14px;
   /* ADDED 45px padding to dodge the Streamlit Manage App bar */
   padding: 14px 18px 45px; 
 }
@@ -237,8 +240,9 @@ html, body { height: 100%; height: 100dvh; overflow: hidden; background: var(--b
 }
 .time-label { font-size: 0.72rem; color: var(--text3); min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
 
-/* Controls row */
-.controls-row { display: flex; align-items: center; justify-content: space-between; }
+/* Controls row: play buttons on their own row, voice/speed and extras below */
+.controls-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; row-gap: 12px; }
+.controls-row .play-row { order: -1; width: 100%; justify-content: center; }
 
 /* Left — voice + speed */
 .ctl-group { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -354,10 +358,10 @@ html, body { height: 100%; height: 100dvh; overflow: hidden; background: var(--b
 ::-webkit-scrollbar-thumb { background: var(--surface3); border-radius: 4px; }
 
 /* ── THEME: SEPIA ── */
-body.sepia { --bg: #f5ede0; --surface: #ede3d2; --surface2: #e5d8c5; --surface3: #d9c9b0; --border: rgba(0,0,0,0.08); --border2: rgba(0,0,0,0.15); --text: #3a2e1e; --text2: #7a6a52; --text3: #b0a090; --accent: #8b5e2e; --accent2: #a06d38; --accent-dim: rgba(139,94,46,0.12); --accent-dim2: rgba(139,94,46,0.06); }
+body.sepia { --bg: #f5ede0; --surface: #ede3d2; --surface2: #e5d8c5; --surface3: #d9c9b0; --border: rgba(0,0,0,0.08); --border2: rgba(0,0,0,0.15); --text: #3a2e1e; --text2: #7a6a52; --text3: #b0a090; --accent: #8b5e2e; --accent2: #a06d38; --accent-dim: rgba(139,94,46,0.12); --accent-dim2: rgba(139,94,46,0.06); --overlay: rgba(237,227,210,0.94); }
 
 /* ── THEME: PAPER WHITE ── */
-body.paper { --bg: #fafaf8; --surface: #f3f3ef; --surface2: #eaeae5; --surface3: #ddddd7; --border: rgba(0,0,0,0.07); --border2: rgba(0,0,0,0.13); --text: #1a1a18; --text2: #6b6b65; --text3: #b0b0a8; --accent: #2563eb; --accent2: #3b82f6; --accent-dim: rgba(37,99,235,0.1); --accent-dim2: rgba(37,99,235,0.05); }
+body.paper { --bg: #fafaf8; --surface: #f3f3ef; --surface2: #eaeae5; --surface3: #ddddd7; --border: rgba(0,0,0,0.07); --border2: rgba(0,0,0,0.13); --text: #1a1a18; --text2: #6b6b65; --text3: #b0b0a8; --accent: #2563eb; --accent2: #3b82f6; --accent-dim: rgba(37,99,235,0.1); --accent-dim2: rgba(37,99,235,0.05); --overlay: rgba(243,243,239,0.94); }
 </style>
 </head>
 <body>
@@ -372,6 +376,7 @@ body.paper { --bg: #fafaf8; --surface: #f3f3ef; --surface2: #eaeae5; --surface3:
   </div>
   <input type="file" id="fileInput" accept=".pdf">
   <button class="upload-btn" onclick="document.getElementById('fileInput').click()">Choose File</button>
+  <div class="upload-error" id="uploadError" role="alert"></div>
 </div>
 
 <div id="loadingScreen">
@@ -472,9 +477,9 @@ body.paper { --bg: #fafaf8; --surface: #f3f3ef; --surface2: #eaeae5; --surface3:
     <div class="setting-row">
       <div class="setting-label">Theme</div>
       <div class="setting-chips">
-        <div class="chip active" onclick="setTheme('dark',this)">Dark</div>
-        <div class="chip" onclick="setTheme('sepia',this)">Sepia</div>
-        <div class="chip" onclick="setTheme('paper',this)">Paper</div>
+        <div class="chip active" data-theme="dark" onclick="setTheme('dark')">Dark</div>
+        <div class="chip" data-theme="sepia" onclick="setTheme('sepia')">Sepia</div>
+        <div class="chip" data-theme="paper" onclick="setTheme('paper')">Paper</div>
       </div>
     </div>
     <div class="setting-row">
@@ -494,7 +499,7 @@ body.paper { --bg: #fafaf8; --surface: #f3f3ef; --surface2: #eaeae5; --surface3:
     </div>
     <div class="setting-row">
       <div class="setting-label">Sentence pause (ms) <span class="setting-val" id="pauseVal">350ms</span></div>
-      <input type="range" class="setting-slider" min="0" max="800" step="50" value="350" oninput="changePause(this.value)">
+      <input type="range" class="setting-slider" id="pauseSlider" min="0" max="800" step="50" value="350" oninput="changePause(this.value)">
     </div>
     <div class="setting-row" style="border:none;">
       <div class="setting-label">Open new book</div>
@@ -528,295 +533,543 @@ body.paper { --bg: #fafaf8; --surface: #f3f3ef; --surface2: #eaeae5; --surface3:
 <script>
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
+const $ = id => document.getElementById(id);
+
+/* ─────────── SAVED DATA (stays in this browser) ─────────── */
+const store = {
+  get(key, fallback) {
+    try { const v = localStorage.getItem('reader:' + key); return v == null ? fallback : JSON.parse(v); }
+    catch (e) { return fallback; }
+  },
+  set(key, value) {
+    try { localStorage.setItem('reader:' + key, JSON.stringify(value)); } catch (e) {}
+  }
+};
+
+const settings = Object.assign({
+  theme: 'dark', rate: 1.0, zoom: 1.5, font: 1.0, pauseMs: 350,
+  autoScroll: true, karaoke: true, voice: null
+}, store.get('settings', {}));
+function saveSettings() { store.set('settings', settings); }
+
 /* ─────────── STATE ─────────── */
 let pdfDoc = null;
-let sentences = [];       
+let sentences = [];        // { text, page, x, y }  (x/y = where the sentence starts on its page, PDF units)
 let idx = 0;
 let isPlaying = false;
-let currentRate = 1.0;
-let currentZoom = 1.5;
-let pauseMs = 350;
-let autoScroll = true;
-let karaokeVisible = true;
-let bookmarks = [];       
+let bookmarks = [];        // { sentIdx, page, label }
+let bookKey = null;        // identifies the open file, for its saved position and bookmarks
 let currentPage = 1;
-let isRendering = false;
 let driveOpen = false;
 let driveClockInterval = null;
 let readingTimeout = null;
+let speakGen = 0;          // bumped on every stop/restart, so events from old speech are ignored
+let currentUtt = null;     // kept so Chrome does not garbage-collect it (its onend would never fire)
+
+function saveBook() {
+  if (bookKey) store.set('book:' + bookKey, { idx, bookmarks });
+}
 
 /* ─────────── DRAG + FILE INPUT ─────────── */
-const dropZone = document.getElementById('dropZone');
+const dropZone = $('dropZone');
+const isPdf = f => f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
 dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag'); });
 dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag'));
 dropZone.addEventListener('drop', e => {
   e.preventDefault(); dropZone.classList.remove('drag');
   const f = e.dataTransfer.files[0];
-  if (f && f.type === 'application/pdf') loadPDF(f);
+  if (isPdf(f)) loadPDF(f);
+  else if (f) setUploadError('That is not a PDF file.');
 });
 
-document.getElementById('fileInput').addEventListener('change', e => {
-  if (e.target.files[0]) loadPDF(e.target.files[0]);
+$('fileInput').addEventListener('change', e => {
+  const f = e.target.files[0];
+  if (isPdf(f)) loadPDF(f);
+  else if (f) setUploadError('That is not a PDF file.');
 });
+
+function setUploadError(msg) { $('uploadError').textContent = msg || ''; }
 
 /* ─────────── LOAD PDF ─────────── */
 async function loadPDF(file) {
+  setUploadError('');
   show('loadingScreen'); hide('uploadScreen');
-  setLoad(5, 'Reading file…');
-  const buf = await file.arrayBuffer();
-  setLoad(20, 'Parsing PDF…');
-  pdfDoc = await pdfjsLib.getDocument(new Uint8Array(buf)).promise;
-  document.getElementById('bookTitle').textContent = file.name.replace('.pdf','');
-  document.getElementById('jumpInput').max = pdfDoc.numPages;
-  setLoad(40, 'Rendering first page…');
-  await renderPage(1);
-  setLoad(60, 'Extracting text…');
-  await extractAllText();
-  setLoad(85, 'Loading outline…');
-  await loadOutline();
-  loadVoices();
-  setLoad(100, 'Ready!');
-  setTimeout(() => { hide('loadingScreen'); show('app'); }, 400);
+  try {
+    setLoad(5, 'Reading file…');
+    const buf = await file.arrayBuffer();
+    setLoad(20, 'Parsing PDF…');
+    pdfDoc = await pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
+    $('bookTitle').textContent = file.name.replace(/\.pdf$/i, '');
+    $('jumpInput').max = pdfDoc.numPages;
+    bookKey = file.name + '|' + file.size + '|' + pdfDoc.numPages;
+
+    setLoad(30, 'Extracting text…');
+    await extractAllText();
+
+    // Pick up where you left off in this book
+    const saved = store.get('book:' + bookKey, null);
+    bookmarks = (saved && Array.isArray(saved.bookmarks))
+      ? saved.bookmarks.filter(b => b.sentIdx < sentences.length) : [];
+    idx = (saved && saved.idx >= 0 && saved.idx < sentences.length) ? saved.idx : 0;
+
+    setLoad(85, 'Loading outline…');
+    await loadOutline();
+    loadVoices();
+
+    setLoad(95, 'Rendering page…');
+    await renderPage(sentences.length ? sentences[idx].page : 1);
+    setLoad(100, idx > 0 ? 'Resuming where you left off…' : 'Ready!');
+    setTimeout(() => {
+      hide('loadingScreen'); show('app');
+      if (!sentences.length) $('karaokeText').textContent = 'No readable text found in this PDF (it may be scanned images).';
+      else updateUI(true);
+    }, 400);
+  } catch (err) {
+    console.warn('Could not open PDF:', err);
+    if (pdfDoc) { pdfDoc.destroy(); pdfDoc = null; }
+    bookKey = null;
+    hide('loadingScreen'); show('uploadScreen');
+    $('fileInput').value = '';
+    setUploadError(err && err.name === 'PasswordException'
+      ? 'This PDF is password-protected. Remove the password and try again.'
+      : 'Could not open this file. It may be damaged or not a real PDF.');
+  }
 }
 
 function setLoad(pct, msg) {
-  document.getElementById('loadFill').style.width = pct + '%';
-  document.getElementById('loadText').textContent = msg;
+  $('loadFill').style.width = pct + '%';
+  $('loadText').textContent = msg;
 }
 
-/* ─────────── RENDER PAGE ─────────── */
-async function renderPage(n) {
-  if (isRendering || !pdfDoc) return;
-  isRendering = true;
+/* ─────────── RENDER PAGE ───────────
+   Renders run one at a time. If more requests come in while one is running
+   (fast page turns, dragging the zoom slider), only the latest is drawn. */
+let renderChain = Promise.resolve();
+let renderWanted = null;
+let shownPage = 0, shownZoom = 0, shownViewport = null;
+
+function renderPage(n) {
+  if (!pdfDoc) return Promise.resolve();
   currentPage = n;
-  document.getElementById('pageIndicator').textContent = n + ' / ' + pdfDoc.numPages;
-  document.getElementById('jumpInput').value = n;
-  const page = await pdfDoc.getPage(n);
-  const vp = page.getViewport({ scale: currentZoom });
-  const canvas = document.getElementById('pdfCanvas');
+  $('pageIndicator').textContent = n + ' / ' + pdfDoc.numPages;
+  $('jumpInput').value = n;
+  renderWanted = { page: n, zoom: settings.zoom };
+  renderChain = renderChain.then(doRender).catch(err => console.error('Render failed:', err));
+  return renderChain;
+}
+
+async function doRender() {
+  const want = renderWanted, doc = pdfDoc;
+  if (!want || !doc) return;
+  if (want.page === shownPage && want.zoom === shownZoom) return;
+  const page = await doc.getPage(want.page);
+  if (doc !== pdfDoc) return;
+  const vp = page.getViewport({ scale: want.zoom });
+  const canvas = $('pdfCanvas');
   canvas.width = vp.width; canvas.height = vp.height;
   await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
-  isRendering = false;
+  shownPage = want.page; shownZoom = want.zoom; shownViewport = vp;
+}
+
+/* Scroll so the sentence being read sits near the top of the screen */
+function scrollToSentence(s) {
+  if (!settings.autoScroll || s.y == null || !shownViewport || shownPage !== s.page) return;
+  const wrap = $('viewerWrap'), canvas = $('pdfCanvas');
+  const [, cy] = shownViewport.convertToViewportPoint(s.x || 0, s.y);
+  const ratio = canvas.clientHeight / canvas.height;
+  const canvasTop = canvas.getBoundingClientRect().top - wrap.getBoundingClientRect().top + wrap.scrollTop;
+  wrap.scrollTop = Math.max(0, canvasTop + cy * ratio - wrap.clientHeight * 0.2);
 }
 
 /* ─────────── EXTRACT TEXT ─────────── */
 async function extractAllText() {
-  sentences = [];
+  const pages = [];
   const total = pdfDoc.numPages;
   for (let i = 1; i <= total; i++) {
-    setLoad(60 + Math.round((i/total)*20), `Reading page ${i}/${total}…`);
+    setLoad(30 + Math.round((i / total) * 50), `Reading page ${i}/${total}…`);
     const page = await pdfDoc.getPage(i);
     const tc = await page.getTextContent();
-    const raw = tc.items.map(it => it.str).join(' ').replace(/\s+/g,' ').trim();
-    const sents = raw.match(/[^.!?…]+[.!?…]+(?:\s|$)/g) || (raw.length > 2 ? [raw] : []);
-    sents.forEach(s => { if (s.trim().length > 3) sentences.push({ text: s.trim(), page: i }); });
+    pages.push(pageText(tc.items));
   }
-  const scrubber = document.getElementById('scrubber');
+  sentences = buildSentences(pages);
+  const scrubber = $('scrubber');
   scrubber.max = Math.max(0, sentences.length - 1);
-  document.getElementById('sentTot').textContent = sentences.length;
+  scrubber.value = 0;
+  $('sentTot').textContent = sentences.length;
   updateScrubberFill();
-  updateUI();
+}
+
+/* Join a page's text pieces. Adds a space only where there is a real gap or
+   a new line, and joins words hyphenated across a line break. Records where
+   each piece starts so a sentence can be found on the page later. */
+function pageText(items) {
+  let text = '';
+  const marks = [];          // { offset, x, y }
+  let prev = null, prevEOL = false, pendingGap = false;
+  for (const it of items) {
+    if (typeof it.str !== 'string') continue;
+    const str = it.str.replace(/\s+/g, ' ');
+    if (!str.trim()) {                       // a space or line-end marker
+      if (str) pendingGap = true;
+      if (it.hasEOL) prevEOL = true;
+      continue;
+    }
+    let newLine = prevEOL;
+    let gap = prevEOL || pendingGap;
+    pendingGap = false;
+    if (prev && !gap) {
+      const size = it.height || prev.height || 10;
+      const sameLine = Math.abs(it.transform[5] - prev.transform[5]) < size * 0.5;
+      if (!sameLine) { gap = true; newLine = true; }
+      else gap = (it.transform[4] - (prev.transform[4] + (prev.width || 0))) > size * 0.15;
+    }
+    if (text && newLine && /[A-Za-z]-$/.test(text) && /^[a-z]/.test(str)) {
+      text = text.slice(0, -1);              // "infor-" + "mation" → "information"
+    } else if (text && gap && !/\s$/.test(text)) {
+      text += ' ';
+    }
+    marks.push({ offset: text.length, x: it.transform[4], y: it.transform[5] });
+    text += str;
+    prev = it; prevEOL = !!it.hasEOL;
+  }
+  return { text, marks };
+}
+
+/* Abbreviations that end in a dot but do not end a sentence */
+const ABBR_ALWAYS = /(?:^|[\s(“"])(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|Mt|vs|etc|e\.g|i\.e|cf|al|approx|Inc|Ltd|Corp|U\.S|U\.K|[A-Z])\.$/;
+const ABBR_BEFORE_NUMBER = /(?:^|[\s(“"])(?:No|Nos|Vol|Vols|p|pp|Fig|Figs|Eq|Eqs|Ch|ch|Sec|Art|Ref|Tab)\.$/i;
+
+/* Split text into sentence ranges [{start, end}] */
+function splitSentences(text) {
+  let ranges = [];
+  if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+    const seg = new Intl.Segmenter(undefined, { granularity: 'sentence' });
+    for (const s of seg.segment(text)) ranges.push({ start: s.index, end: s.index + s.segment.length });
+  } else {
+    const re = /[.!?…؟]+["'”’)\]]*\s+(?=["'“‘(\[]?[A-Z0-9؀-ۿ])/g;
+    let last = 0, m;
+    while ((m = re.exec(text))) { ranges.push({ start: last, end: m.index + m[0].length }); last = m.index + m[0].length; }
+    if (last < text.length) ranges.push({ start: last, end: text.length });
+  }
+  const out = [];
+  for (const r of ranges) {
+    const prev = out[out.length - 1];
+    if (prev) {
+      const prevText = text.slice(prev.start, prev.end).trimEnd();
+      const next = text.slice(r.start, r.end).trimStart();
+      if (ABBR_ALWAYS.test(prevText) || (ABBR_BEFORE_NUMBER.test(prevText) && /^[\d(]/.test(next))) {
+        prev.end = r.end; continue;
+      }
+    }
+    out.push({ start: r.start, end: r.end });
+  }
+  return out;
+}
+
+/* Very long "sentences" (tables, text with no full stops) are cut into
+   pieces at commas or spaces: some browsers stop speaking after ~15 seconds. */
+const MAX_CHUNK = 280;
+function chunkRange(text, r) {
+  const out = [];
+  let s = r.start;
+  while (r.end - s > MAX_CHUNK) {
+    const piece = text.slice(s, s + MAX_CHUNK);
+    let cut = Math.max(piece.lastIndexOf(', '), piece.lastIndexOf('; '), piece.lastIndexOf(': '));
+    if (cut < MAX_CHUNK * 0.4) cut = piece.lastIndexOf(' ');
+    if (cut <= 0) cut = MAX_CHUNK - 1;
+    out.push({ start: s, end: s + cut + 1 });
+    s += cut + 1;
+  }
+  out.push({ start: s, end: r.end });
+  return out;
+}
+
+/* pages: [{ text, marks }] → sentences. All pages are read as one text, so a
+   sentence that runs onto the next page stays whole (it belongs to the page it starts on). */
+function buildSentences(pages) {
+  let full = '';
+  const starts = [];
+  pages.forEach((p, i) => {
+    if (i > 0 && full && !/\s$/.test(full)) full += ' ';
+    starts.push(full.length);
+    full += p.text;
+  });
+  const result = [];
+  for (const r of splitSentences(full)) {
+    for (const c of chunkRange(full, r)) {
+      const raw = full.slice(c.start, c.end);
+      const text = raw.trim();
+      if (!/[\p{L}\p{N}]/u.test(text)) continue;
+      const at = c.start + (raw.length - raw.trimStart().length);
+      let pi = 0;
+      while (pi + 1 < starts.length && starts[pi + 1] <= at) pi++;
+      const local = at - starts[pi];
+      const marks = pages[pi].marks || [];
+      let mark = null;
+      for (const m of marks) { if (m.offset <= local) mark = m; else break; }
+      result.push({ text, page: pi + 1, x: mark ? mark.x : null, y: mark ? mark.y : null });
+    }
+  }
+  return result;
 }
 
 /* ─────────── KINDLE PAGE TURNS ─────────── */
-async function kindleTurn(dir) {
-  if (isRendering || !pdfDoc) return;
-  let target = currentPage + dir;
-  if (target >= 1 && target <= pdfDoc.numPages) {
-    await jumpToPage(target);
-    document.getElementById('viewerWrap').scrollTop = 0;
-  }
+function kindleTurn(dir) {
+  if (!pdfDoc) return;
+  jumpToPage(currentPage + dir);
 }
 
 /* ─────────── TOC / OUTLINE ─────────── */
+const TOC_EMPTY = '<div class="no-items">No table of contents found.<br>Use the page jump button to navigate.</div>';
+
 async function loadOutline() {
+  const body = $('tocBody');
+  body.innerHTML = TOC_EMPTY;
   try {
     const outline = await pdfDoc.getOutline();
     if (!outline || outline.length === 0) return;
-    const body = document.getElementById('tocBody');
     body.innerHTML = '';
-    renderOutline(outline, body, 0);
-  } catch(e) {}
+    await renderOutline(outline, body, 0);
+  } catch (e) { console.warn('Outline failed:', e); }
 }
 
-function renderOutline(items, container, depth) {
-  items.forEach(item => {
+async function destToPage(dest) {
+  try {
+    if (typeof dest === 'string') dest = await pdfDoc.getDestination(dest);
+    if (!Array.isArray(dest)) return null;
+    const ref = dest[0];
+    const index = (typeof ref === 'number') ? ref : await pdfDoc.getPageIndex(ref);
+    return index + 1;
+  } catch (e) { return null; }
+}
+
+async function renderOutline(items, container, depth) {
+  for (const item of items) {
+    const page = item.dest ? await destToPage(item.dest) : null;
     const div = document.createElement('div');
     div.className = 'toc-item';
-    div.style.paddingLeft = (12 + depth*16) + 'px';
+    div.style.paddingLeft = (12 + depth * 16) + 'px';
     div.textContent = item.title || '—';
     const pg = document.createElement('span');
-    pg.className = 'toc-page'; pg.textContent = '→';
+    pg.className = 'toc-page'; pg.textContent = page || '';
     div.appendChild(pg);
-    div.onclick = async () => {
-      if (item.dest) {
-        try {
-          let dest = item.dest;
-          if (typeof dest === 'string') dest = await pdfDoc.getDestination(dest);
-          const ref = dest[0];
-          const pageIdx = await pdfDoc.getPageIndex(ref);
-          jumpToPage(pageIdx + 1);
-          pg.textContent = (pageIdx+1);
-        } catch(e) {}
-      }
+    div.onclick = () => {
+      if (page) jumpToPage(page);
       closePanels();
       document.querySelectorAll('.toc-item').forEach(el => el.classList.remove('active'));
       div.classList.add('active');
     };
     container.appendChild(div);
-    if (item.items && item.items.length) renderOutline(item.items, container, depth+1);
-  });
+    if (item.items && item.items.length) await renderOutline(item.items, container, depth + 1);
+  }
 }
 
 /* ─────────── VOICES ─────────── */
+function langRank(v) {
+  if (v.lang.toLowerCase().startsWith('en')) return 0;
+  if (v.lang.toLowerCase().startsWith('fa')) return 1;
+  return 2;
+}
+
 function loadVoices() {
-  const voices = speechSynthesis.getVoices().filter(v => v.lang.startsWith('en'));
-  const sel = document.getElementById('voiceSelect');
+  const voices = speechSynthesis.getVoices().slice()
+    .sort((a, b) => langRank(a) - langRank(b) || a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name));
+  const sel = $('voiceSelect');
   sel.innerHTML = '';
-  voices.forEach((v, i) => {
+  if (!voices.length) {
+    sel.innerHTML = '<option value="">Default voice</option>';
+    return;
+  }
+  voices.forEach(v => {
     const opt = document.createElement('option');
-    opt.value = i;
-    opt.textContent = v.name.length > 14 ? v.name.substring(0,14)+'…' : v.name;
+    opt.value = v.voiceURI;
+    opt.textContent = v.name + ' · ' + v.lang;
     sel.appendChild(opt);
   });
+  const pick = voices.find(v => v.voiceURI === settings.voice)
+    || voices.find(v => v.default && langRank(v) === 0)
+    || voices[0];
+  sel.value = pick.voiceURI;
 }
 speechSynthesis.onvoiceschanged = loadVoices;
 
+function selectedVoice() {
+  const uri = $('voiceSelect').value;
+  return speechSynthesis.getVoices().find(v => v.voiceURI === uri) || null;
+}
+
+$('voiceSelect').addEventListener('change', e => {
+  settings.voice = e.target.value; saveSettings();
+  if (isPlaying) speakCurrent();
+});
+
 /* ─────────── PLAYBACK ─────────── */
+function setPlaying(on) {
+  isPlaying = on;
+  const icon = on ? '⏸' : '▶';
+  $('playBtn').textContent = icon;
+  $('drivePbtn').textContent = icon;
+}
+
+/* Stop speech and make every pending callback from it stale */
+function stopSpeech() {
+  speakGen++;
+  clearTimeout(readingTimeout); readingTimeout = null;
+  try { speechSynthesis.cancel(); } catch (e) {}
+}
+
 function togglePlay() {
   if (!sentences.length) return;
-  isPlaying = !isPlaying;
-  const icon = isPlaying ? '⏸' : '▶';
-  document.getElementById('playBtn').textContent = icon;
-  document.getElementById('drivePbtn').textContent = icon;
-  if (isPlaying) speakCurrent();
-  else { speechSynthesis.cancel(); clearTimeout(readingTimeout); }
+  if (isPlaying) { setPlaying(false); stopSpeech(); }
+  else { setPlaying(true); speakCurrent(); }
 }
 
 function speakCurrent() {
-  if (idx >= sentences.length) { isPlaying = false; document.getElementById('playBtn').textContent = '▶'; return; }
-  updateUI();
-  speechSynthesis.cancel();
+  stopSpeech();
+  if (!sentences.length) { setPlaying(false); return; }
+  const gen = speakGen;
+  updateUI(true);
   const utt = new SpeechSynthesisUtterance(sentences[idx].text);
-  utt.rate = currentRate;
-  const voices = speechSynthesis.getVoices().filter(v => v.lang.startsWith('en'));
-  const vi = parseInt(document.getElementById('voiceSelect').value);
-  if (voices[vi]) utt.voice = voices[vi];
-  utt.onend = () => {
-    if (isPlaying) { idx++; readingTimeout = setTimeout(speakCurrent, pauseMs); }
+  utt.rate = settings.rate;
+  const v = selectedVoice();
+  if (v) { utt.voice = v; utt.lang = v.lang; }
+  let finished = false;
+  const next = () => {
+    if (finished || gen !== speakGen || !isPlaying) return;
+    finished = true;
+    if (idx >= sentences.length - 1) { setPlaying(false); saveBook(); return; }
+    idx++; saveBook();
+    readingTimeout = setTimeout(() => { if (gen === speakGen && isPlaying) speakCurrent(); }, settings.pauseMs);
   };
+  utt.onend = next;
+  utt.onerror = e => {
+    if (e.error === 'interrupted' || e.error === 'canceled') return;
+    console.warn('Speech error:', e.error);
+    next();
+  };
+  currentUtt = utt;
+  if (speechSynthesis.paused) speechSynthesis.resume();
   speechSynthesis.speak(utt);
 }
 
-function skipSentence(n) {
-  idx = Math.max(0, Math.min(sentences.length-1, idx+n));
-  updateUI();
+/* Move to sentence i; keeps playing from there if audio was on */
+function goToSentence(i) {
+  if (!sentences.length) return;
+  idx = Math.max(0, Math.min(sentences.length - 1, i));
+  saveBook();
+  if (isPlaying) speakCurrent();
+  else { stopSpeech(); updateUI(true); }
+}
+
+function skipSentence(n) { goToSentence(idx + n); }
+
+function changeSpeed(v) {
+  settings.rate = parseFloat(v); saveSettings();
   if (isPlaying) speakCurrent();
 }
 
-function changeSpeed(v) { currentRate = parseFloat(v); if (isPlaying) speakCurrent(); }
-
 /* ─────────── UI SYNC ─────────── */
-async function updateUI() {
+function updateUI(scroll) {
   if (!sentences.length) return;
   const s = sentences[idx];
-  
-  if (s.page !== currentPage) {
-    await renderPage(s.page);
-    document.getElementById('viewerWrap').scrollTop = 0; 
-  }
 
-  // Karaoke
-  document.getElementById('karaokeText').innerHTML = `<span class="highlight">${s.text}</span>`;
-  if (driveOpen) document.getElementById('driveText').textContent = s.text;
+  const k = $('karaokeText');
+  k.textContent = '';
+  const span = document.createElement('span');
+  span.className = 'highlight'; span.textContent = s.text;
+  k.appendChild(span);
+  if (driveOpen) $('driveText').textContent = s.text;
 
-  // Scrubber
-  const scrubber = document.getElementById('scrubber');
+  const scrubber = $('scrubber');
   scrubber.value = idx;
   updateScrubberFill();
-  document.getElementById('sentPos').textContent = idx+1;
-  document.getElementById('sentTot').textContent = sentences.length;
+  $('sentPos').textContent = idx + 1;
+  $('sentTot').textContent = sentences.length;
+
+  const pageChanged = s.page !== currentPage;
+  const rendered = pageChanged ? renderPage(s.page) : renderChain;
+  rendered.then(() => {
+    if (sentences[idx] !== s) return;           // moved on meanwhile
+    if (pageChanged && !settings.autoScroll) $('viewerWrap').scrollTop = 0;
+    if (scroll) scrollToSentence(s);
+  });
 }
 
 function updateScrubberFill() {
-  const s = document.getElementById('scrubber');
+  const s = $('scrubber');
   const pct = (s.max > 0 ? (s.value / s.max) * 100 : 0).toFixed(1) + '%';
   s.style.setProperty('--pct', pct);
 }
 
-document.getElementById('scrubber').addEventListener('input', function() {
-  idx = parseInt(this.value);
+// While dragging: just show where you are. On release: go there.
+$('scrubber').addEventListener('input', function () {
+  const i = parseInt(this.value);
   updateScrubberFill();
-  updateUI();
-  if (isPlaying) speakCurrent();
+  if (sentences[i]) {
+    $('sentPos').textContent = i + 1;
+    $('karaokeText').textContent = sentences[i].text;
+  }
 });
+$('scrubber').addEventListener('change', function () { goToSentence(parseInt(this.value)); });
 
-/* ─────────── PAGE JUMP (Interrupt & Override Patch) ─────────── */
+/* ─────────── PAGE JUMP ─────────── */
 async function jumpToPage(n) {
-  if (!pdfDoc || n < 1 || n > pdfDoc.numPages) return;
-
-  // 1. Intercept and kill the current audio to prevent ghost-reading
-  let wasPlaying = isPlaying;
-  if (wasPlaying) {
-    isPlaying = false; // Safely detaches the auto-continue loop
-    speechSynthesis.cancel();
-    clearTimeout(readingTimeout);
+  if (!pdfDoc || !(n >= 1 && n <= pdfDoc.numPages)) return;
+  const fi = sentences.findIndex(s => s.page >= n);
+  if (fi !== -1 && sentences[fi].page === n) {
+    goToSentence(fi);
+    return renderChain;
   }
-
-  // 2. Render the new page visually
+  // This page has no text of its own (a picture or blank page): show it,
+  // pause, and continue from the next text when play is pressed.
+  setPlaying(false); stopSpeech();
+  if (fi !== -1) { idx = fi; saveBook(); }
   await renderPage(n);
-
-  // 3. Find the first sentence of the new page
-  const fi = sentences.findIndex(s => s.page === n);
-  if (fi !== -1) { 
-    idx = fi; 
-    updateUI(); 
-    
-    // 4. Instantly reignite the audio on the new sentence
-    if (wasPlaying) {
-      isPlaying = true;
-      speakCurrent();
-    }
-  } else {
-    // If the page is just a blank picture with no text, keep state
-    if (wasPlaying) isPlaying = true; 
-  }
+  $('viewerWrap').scrollTop = 0;
 }
 
-function openJump() { document.getElementById('jumpOverlay').classList.add('open'); document.getElementById('jumpInput').focus(); }
-function closeJump() { document.getElementById('jumpOverlay').classList.remove('open'); }
+function openJump() { $('jumpOverlay').classList.add('open'); $('jumpInput').focus(); }
+function closeJump() { $('jumpOverlay').classList.remove('open'); }
 function clampJump() {
   if (!pdfDoc) return;
-  const el = document.getElementById('jumpInput');
+  const el = $('jumpInput');
   if (parseInt(el.value) > pdfDoc.numPages) el.value = pdfDoc.numPages;
 }
 function execJump() {
-  const n = parseInt(document.getElementById('jumpInput').value);
-  jumpToPage(n); closeJump();
+  const n = parseInt($('jumpInput').value);
+  closeJump();
+  if (!isNaN(n)) jumpToPage(n);
 }
 
 /* ─────────── BOOKMARKS ─────────── */
 function addBookmark() {
-  const label = `Page ${currentPage} · §${idx+1}`;
-  bookmarks.push({ page: currentPage, sentIdx: idx, label });
+  if (!sentences.length) return;
+  const s = sentences[idx];
+  const words = s.text.split(/\s+/).slice(0, 6).join(' ');
+  bookmarks.push({ sentIdx: idx, page: s.page, label: words + (s.text.split(/\s+/).length > 6 ? '…' : '') });
+  saveBook();
   renderBookmarks();
-  const btn = document.getElementById('bmBtn');
+  const btn = $('bmBtn');
   btn.textContent = '✅'; setTimeout(() => btn.textContent = '🔖', 1000);
 }
 
 function renderBookmarks() {
-  const body = document.getElementById('bkBody');
-  const empty = document.getElementById('bkEmpty');
+  const body = $('bkBody');
+  const empty = $('bkEmpty');
   body.innerHTML = '';
   if (!bookmarks.length) { body.appendChild(empty); return; }
   bookmarks.forEach((bm, i) => {
     const div = document.createElement('div');
     div.className = 'bookmark-item';
-    div.innerHTML = `<span class="bm-page">P${bm.page}</span><span style="flex:1">${bm.label}</span>`;
-    div.onclick = (e) => { if (!e.target.classList.contains('bm-del')) { idx = bm.sentIdx; jumpToPage(bm.page); closePanels(); if(isPlaying) speakCurrent(); } };
+    const pg = document.createElement('span');
+    pg.className = 'bm-page'; pg.textContent = 'P' + bm.page;
+    const label = document.createElement('span');
+    label.style.flex = '1'; label.textContent = bm.label;
+    div.append(pg, label);
+    div.onclick = () => { goToSentence(bm.sentIdx); closePanels(); };
     const del = document.createElement('button');
     del.className = 'bm-del'; del.textContent = '✕';
-    del.onclick = (e) => { e.stopPropagation(); bookmarks.splice(i,1); renderBookmarks(); };
+    del.onclick = e => { e.stopPropagation(); bookmarks.splice(i, 1); saveBook(); renderBookmarks(); };
     div.appendChild(del);
     body.appendChild(div);
   });
@@ -826,91 +1079,124 @@ function renderBookmarks() {
 function openPanel(name) {
   closePanels();
   const map = { toc: 'tocPanel', bookmarks: 'bkPanel', settings: 'settingsPanel' };
-  document.getElementById(map[name]).classList.add('open');
-  document.getElementById('overlay').classList.add('open');
+  $(map[name]).classList.add('open');
+  $('overlay').classList.add('open');
   if (name === 'bookmarks') renderBookmarks();
 }
 function closePanels() {
   document.querySelectorAll('.panel').forEach(p => p.classList.remove('open'));
-  document.getElementById('overlay').classList.remove('open');
+  $('overlay').classList.remove('open');
 }
 
 /* ─────────── KARAOKE TOGGLE ─────────── */
-function toggleKaraoke() {
-  karaokeVisible = !karaokeVisible;
-  document.getElementById('karaokeBox').classList.toggle('hidden', !karaokeVisible);
-  document.getElementById('karaokeTgl').classList.toggle('on', karaokeVisible);
+function toggleKaraoke() { setKaraoke(!settings.karaoke); }
+function setKaraoke(on) {
+  settings.karaoke = on; saveSettings();
+  $('karaokeBox').classList.toggle('hidden', !on);
+  $('karaokeTgl').classList.toggle('on', on);
 }
 
 /* ─────────── DRIVE MODE ─────────── */
 function toggleDrive() {
   driveOpen = !driveOpen;
-  const dm = document.getElementById('driveMode');
-  dm.style.display = driveOpen ? 'flex' : 'none';
+  $('driveMode').style.display = driveOpen ? 'flex' : 'none';
   if (driveOpen) {
-    driveClockInterval = setInterval(() => {
-      document.getElementById('driveTime').textContent = new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
-    }, 1000);
-    updateUI();
+    const tick = () => { $('driveTime').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
+    tick();
+    driveClockInterval = setInterval(tick, 1000);
+    if (sentences.length) updateUI(false);
   } else {
     clearInterval(driveClockInterval);
   }
 }
 
 /* ─────────── SETTINGS ─────────── */
-function setTheme(t, el) {
+function setTheme(t) {
+  settings.theme = t; saveSettings();
   document.body.className = (t === 'dark') ? '' : t;
-  document.querySelectorAll('.chip').forEach(c => {
-    if (c.parentElement === el.parentElement) c.classList.remove('active');
-  });
-  el.classList.add('active');
+  document.querySelectorAll('[data-theme]').forEach(c => c.classList.toggle('active', c.dataset.theme === t));
 }
 
 function changeZoom(v) {
-  currentZoom = parseFloat(v);
-  document.getElementById('zoomVal').textContent = parseFloat(v).toFixed(1)+'×';
-  renderPage(currentPage);
+  settings.zoom = parseFloat(v); saveSettings();
+  $('zoomVal').textContent = settings.zoom.toFixed(1) + '×';
+  renderPage(currentPage).then(() => { if (sentences.length) scrollToSentence(sentences[idx]); });
 }
 
 function changeFontSize(v) {
-  document.getElementById('karaokeText').style.fontSize = parseFloat(v).toFixed(2)+'rem';
-  document.getElementById('fontVal').textContent = parseFloat(v).toFixed(2)+'rem';
+  settings.font = parseFloat(v); saveSettings();
+  $('karaokeText').style.fontSize = settings.font.toFixed(2) + 'rem';
+  $('fontVal').textContent = settings.font.toFixed(2) + 'rem';
 }
 
 function setAutoScroll(v) {
-  autoScroll = v;
-  document.getElementById('autoscrollOn').classList.toggle('active', v);
-  document.getElementById('autoscrollOff').classList.toggle('active', !v);
+  settings.autoScroll = v; saveSettings();
+  $('autoscrollOn').classList.toggle('active', v);
+  $('autoscrollOff').classList.toggle('active', !v);
+  if (v && sentences.length) scrollToSentence(sentences[idx]);
 }
 
 function changePause(v) {
-  pauseMs = parseInt(v);
-  document.getElementById('pauseVal').textContent = v + 'ms';
+  settings.pauseMs = parseInt(v); saveSettings();
+  $('pauseVal').textContent = v + 'ms';
+}
+
+/* Put the saved settings on screen */
+function applySettings() {
+  setTheme(settings.theme);
+  const speedOpt = [...$('speedSelect').options].find(o => parseFloat(o.value) === settings.rate);
+  if (!speedOpt) settings.rate = 1.0;
+  $('speedSelect').value = speedOpt ? speedOpt.value : '1.0';
+  $('zoomSlider').value = settings.zoom; $('zoomVal').textContent = settings.zoom.toFixed(1) + '×';
+  $('fontSlider').value = settings.font; changeFontSize(settings.font);
+  $('pauseSlider').value = settings.pauseMs; $('pauseVal').textContent = settings.pauseMs + 'ms';
+  setAutoScroll(settings.autoScroll);
+  setKaraoke(settings.karaoke);
 }
 
 /* ─────────── RESET ─────────── */
 function resetApp() {
-  speechSynthesis.cancel(); isPlaying = false; pdfDoc = null; sentences = []; idx = 0; bookmarks = [];
+  saveBook();
+  setPlaying(false); stopSpeech();
+  if (driveOpen) toggleDrive();
+  if (pdfDoc) pdfDoc.destroy();
+  pdfDoc = null; sentences = []; idx = 0; bookmarks = []; bookKey = null;
+  currentPage = 1; shownPage = 0; shownZoom = 0; shownViewport = null; renderWanted = null;
+  $('tocBody').innerHTML = TOC_EMPTY;
+  $('karaokeText').textContent = 'Load a book to start reading.';
+  $('sentPos').textContent = '0'; $('sentTot').textContent = '0';
+  $('scrubber').max = 0; $('scrubber').value = 0; updateScrubberFill();
   hide('app'); show('uploadScreen');
-  document.getElementById('fileInput').value = '';
+  $('fileInput').value = '';
   closePanels();
 }
 
 /* ─────────── KEYBOARD (desktop) ─────────── */
 document.addEventListener('keydown', e => {
-  if (document.getElementById('jumpOverlay').classList.contains('open')) return;
+  if ($('app').style.display !== 'flex') return;
+  if ($('jumpOverlay').classList.contains('open')) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = e.target;
+  const tag = t && t.tagName;
+  if (tag === 'SELECT' || tag === 'TEXTAREA' || (t && t.isContentEditable)) return;
+  if (tag === 'INPUT' && t.type !== 'range') return;
+  if (tag === 'INPUT' && e.code !== 'Space') return;   // let the slider handle its own arrow keys
   if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
-  if (e.code === 'ArrowRight') skipSentence(1);
-  if (e.code === 'ArrowLeft') skipSentence(-1);
-  if (e.code === 'KeyB') addBookmark();
+  else if (e.code === 'ArrowRight') skipSentence(1);
+  else if (e.code === 'ArrowLeft') skipSentence(-1);
+  else if (e.code === 'KeyB') addBookmark();
+  else if (e.code === 'Escape') closePanels();
 });
 
 /* ─────────── JUMP DIALOG ENTER ─────────── */
-document.getElementById('jumpInput').addEventListener('keydown', e => { if (e.key === 'Enter') execJump(); });
+$('jumpInput').addEventListener('keydown', e => { if (e.key === 'Enter') execJump(); });
 
 /* ─────────── HELPERS ─────────── */
-function show(id) { const el = document.getElementById(id); el.style.display = 'flex'; }
-function hide(id) { document.getElementById(id).style.display = 'none'; }
+function show(id) { $(id).style.display = 'flex'; }
+function hide(id) { $(id).style.display = 'none'; }
+
+applySettings();
+loadVoices();
 </script>
 </body>
 </html>
