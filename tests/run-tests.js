@@ -56,7 +56,14 @@ const fakeSpeech = () => {
   await local(/pdf\.js\/3\.11\.174\/pdf\.worker\.min\.js$/, 'pdfjs-dist/build/pdf.worker.min.js');
   await local(/mammoth@1\.8\.0\/mammoth\.browser\.min\.js$/, 'mammoth/mammoth.browser.min.js');
   if (!SHOTS) await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());   // real fonts only for screenshots
-  await ctx.route('http://local/', r => r.fulfill({ path: READER, contentType: 'text/html' }));
+  let serveVersion = null;   // when set, update checks see this newer version
+  await ctx.route(/^http:\/\/local\/(\?.*)?$/, r => {
+    if (serveVersion && /[?&]check=/.test(r.request().url())) {
+      const html = fs.readFileSync(READER, 'utf8').replace(/const APP_VERSION = '[^']+'/, `const APP_VERSION = '${serveVersion}'`);
+      return r.fulfill({ body: html, contentType: 'text/html' });
+    }
+    return r.fulfill({ path: READER, contentType: 'text/html' });
+  });
 
   const page = await ctx.newPage();
   const errors = [];
@@ -295,6 +302,24 @@ const fakeSpeech = () => {
   await page.click('#homeBtn');
   ok((await page.textContent('#recentList')).includes('Word'), 'Word file listed as Word');
   await shot('8-home-recent');
+
+  // ── Update banner ──
+  await page.waitForTimeout(100);
+  ok(await page.isHidden('#updatePill'), 'no update banner when already up to date');
+  await page.click('[data-sheet="settings"]');
+  await page.click('#checkUpdateBtn');
+  await page.waitForTimeout(200);
+  ok(/latest version/i.test(await page.textContent('#toast')), 'Check for updates says it is the latest');
+  await page.keyboard.press('Escape');
+  serveVersion = '9.9';
+  await ev(() => checkForUpdate());
+  await page.waitForTimeout(200);
+  ok(await page.isVisible('#updatePill') && (await page.textContent('#updatePill')).includes('9.9'), 'newer version shows the update banner');
+  await shot('12-update-banner');
+  serveVersion = null;
+  await Promise.all([page.waitForNavigation(), page.click('#updatePill')]);
+  await page.waitForTimeout(200);
+  ok(await ev(() => location.search === '' && document.getElementById('updatePill').hidden), 'tapping the banner reloads the page and tidies the address');
 
   // ── Reload: everything restored from storage, PDF pages too ──
   await page.reload();

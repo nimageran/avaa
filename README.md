@@ -24,4 +24,4 @@ A read-aloud tool: paste any text or open a book, and it reads it to you while h
 | `tests/` | Browser tests with sample files: `cd tests && npm install && npm test` (needs Playwright with Chromium). Add `--shots` to save screenshots. |
 
 ## Version
-The version is shown at the top of Settings. On every change, update `APP_VERSION` and `APP_UPDATED` near the top of the script in `index.html`.
+The version is shown at the top of Settings. On every change, raise `APP_VERSION` and update `APP_UPDATED` near the top of the script in `index.html`: open copies compare their version with the live page and show a "Tap to update" banner when it is newer.

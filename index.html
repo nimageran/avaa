@@ -248,7 +248,15 @@ mark {
 @keyframes sheet-up { from { transform: translateY(28px); opacity: 0.5; } }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 0 4px; }
 .sheet-head h2 { font-size: 1.15rem; }
-.version { color: var(--muted); font-size: 0.875rem; margin: -4px 0 10px; font-variant-numeric: tabular-nums; }
+.version-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: -2px 0 10px; }
+.version { color: var(--muted); font-size: 0.875rem; font-variant-numeric: tabular-nums; }
+.update-pill {
+  position: fixed; top: max(10px, env(safe-area-inset-top)); left: 0; right: 0; margin: 0 auto; width: fit-content; z-index: 90;
+  display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 18px; max-width: calc(100vw - 24px); white-space: nowrap;
+  border-radius: 999px; background: var(--marker); color: var(--on-marker); font-weight: 700;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25), var(--glow); animation: sheet-up 0.25s ease-out;
+}
+.update-pill .ic { width: 20px; height: 20px; }
 .field { padding: 14px 0; border-top: 1px solid var(--line); }
 .field-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .field-row + * { margin-top: 10px; }
@@ -316,6 +324,7 @@ mark {
   <symbol id="i-paste" viewBox="0 0 24 24"><rect x="6" y="5" width="12" height="16" rx="2"/><path d="M9.5 3h5v4h-5z"/></symbol>
   <symbol id="i-file" viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h4"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/></symbol>
   <symbol id="i-voice" viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></symbol>
 </svg>
 
@@ -417,7 +426,7 @@ mark {
 
 <section class="sheet" id="settingsSheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
   <div class="sheet-head"><h2 id="settingsTitle">Settings</h2><button class="icon-btn" data-close aria-label="Close"><svg class="ic"><use href="#i-close"/></svg></button></div>
-  <p class="version" id="appVersion"></p>
+  <div class="version-row"><p class="version" id="appVersion"></p><button class="small-btn" id="checkUpdateBtn">Check for updates</button></div>
   <div class="field">
     <div class="field-row"><label for="voiceSelect">Voice</label><button class="small-btn" id="testVoiceBtn">Try it</button></div>
     <select id="voiceSelect"></select>
@@ -462,11 +471,12 @@ mark {
 </section>
 
 <div class="toast" id="toast" role="status" hidden></div>
+<button class="update-pill" id="updatePill" hidden><svg class="ic"><use href="#i-refresh"/></svg><span id="updateText">New version available. Tap to update.</span></button>
 
 <script>
 'use strict';
 /* Change both on every update, so the version in Settings shows whether the phone has the new one */
-const APP_VERSION = '1.0';
+const APP_VERSION = '1.1';
 const APP_UPDATED = '2026-12-12';
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 const MAMMOTH = 'https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js';
@@ -1649,6 +1659,48 @@ document.addEventListener('keydown', e => {
   else if (e.code === 'KeyB') addBookmark();
   else if (e.code === 'KeyH') { handsOpen ? closeHands() : openHands(); }
 });
+
+/* ─────────── UPDATES ───────────
+   Fetch a fresh copy of this page (the query string skips stored copies), read its
+   version, and offer to update when it is newer. */
+let newerVersion = null;
+function isNewer(a, b) {
+  const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i] || 0, y = pb[i] || 0;
+    if (x !== y) return x > y;
+  }
+  return false;
+}
+async function checkForUpdate(manual) {
+  try {
+    const res = await fetch('./?check=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const m = (await res.text()).match(/const APP_VERSION = '([^']+)'/);
+    if (m && isNewer(m[1], APP_VERSION)) {
+      newerVersion = m[1];
+      $('updateText').textContent = 'Version ' + newerVersion + ' is available. Tap to update.';
+      $('toast').hidden = true;
+      $('updatePill').hidden = false;
+      if (manual) closeSheets();
+    } else if (manual) toast('You have the latest version (' + APP_VERSION + ').');
+  } catch (e) {
+    if (manual) toast('Could not check for updates. Check the internet connection.');
+  }
+}
+function applyUpdate() {
+  saveProgress();
+  setPlaying(false); stopSpeech();
+  location.replace(location.pathname + '?v=' + encodeURIComponent(newerVersion || Date.now()));
+}
+$('updatePill').addEventListener('click', applyUpdate);
+$('checkUpdateBtn').addEventListener('click', () => checkForUpdate(true));
+if (/[?&]v=/.test(location.search)) history.replaceState(null, '', location.pathname);   // tidy the address after updating
+if (location.protocol !== 'file:') {
+  setTimeout(checkForUpdate, 3000);
+  setInterval(checkForUpdate, 30 * 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkForUpdate(); });
+}
 
 /* ─────────── TOAST ─────────── */
 let toastTimer = null;

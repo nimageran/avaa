@@ -30,3 +30,4 @@ Ordered by value. Nothing here needs an API key or a paid service.
 - Persian text read with a Persian voice
 - Six themes, including three neon themes
 - Name (Avaa) and iPhone home screen icon
+- Version in Settings, and a "Tap to update" banner when a new version is online
