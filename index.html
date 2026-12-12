@@ -2,732 +2,557 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Folio — PDF Reader</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#F2F4F6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1B26" media="(prefers-color-scheme: dark)">
+<title>Read aloud</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,600;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Literata:opsz,wght@7..72,400;7..72,600&family=Vazirmatn:wght@400;600&display=swap" rel="stylesheet">
 <style>
+/* ── Tokens ── */
 :root {
-  --bg: #0e0e10;
-  --surface: #18181c;
-  --surface2: #222228;
-  --surface3: #2c2c35;
-  --border: rgba(255,255,255,0.07);
-  --border2: rgba(255,255,255,0.12);
-  --text: #f0efe8;
-  --text2: #9e9d97;
-  --text3: #5c5c58;
-  --accent: #c9a96e;
-  --accent2: #e8c98e;
-  --accent-dim: rgba(201, 169, 110, 0.15);
-  --accent-dim2: rgba(201, 169, 110, 0.08);
-  --red: #e05252;
-  --green: #52a878;
-  --overlay: rgba(14,14,16,0.92);
-  --radius: 14px;
-  --radius-sm: 8px;
-  --player-h: 220px; /* INCREASED to accommodate Streamlit bottom bar */
-  font-family: 'DM Sans', sans-serif;
+  --paper: #F2F4F6; --surface: #FFFFFF; --sunk: #E5EAEE; --ink: #15212C; --muted: #5B6B79; --line: #D5DCE2;
+  --marker: #FFD43B; --marker-edge: #E2B400; --marker-soft: rgba(255, 212, 59, 0.34); --on-marker: #15212C;
+  --danger: #B42F28; --focus: #15212C;
+  --read: 'Literata', Georgia, 'Vazirmatn', serif;
+  --ui: 'Atkinson Hyperlegible', system-ui, -apple-system, 'Segoe UI', 'Vazirmatn', sans-serif;
+  --text-size: 20px;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --paper: #0F1B26; --surface: #162533; --sunk: #1F3141; --ink: #E8EEF3; --muted: #92A3B1; --line: #27394A;
+  --marker-soft: rgba(255, 212, 59, 0.2); --danger: #FF8A7E; --focus: #FFD43B; color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0F1B26; --surface: #162533; --sunk: #1F3141; --ink: #E8EEF3; --muted: #92A3B1; --line: #27394A;
+    --marker-soft: rgba(255, 212, 59, 0.2); --danger: #FF8A7E; --focus: #FFD43B; color-scheme: dark;
+  }
 }
 
-* { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-button, select, .chip, .kindle-zone { touch-action: manipulation; }
-html, body { height: 100%; height: 100dvh; overflow: hidden; background: var(--bg); color: var(--text); }
+/* ── Base ── */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  min-height: 100dvh; background: var(--paper); color: var(--ink);
+  font-family: var(--ui); font-size: 1rem; line-height: 1.45;
+  -webkit-tap-highlight-color: transparent;
+}
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; touch-action: manipulation; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.ic { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ic.solid { fill: currentColor; stroke: none; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-/* ── UPLOAD SCREEN ── */
-#uploadScreen {
-  position: fixed; inset: 0; z-index: 100;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  background: var(--bg); padding: 30px;
-  animation: fadeIn 0.4s ease;
+/* ── Shared controls ── */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 52px; padding: 0 22px; border-radius: 999px; font-weight: 700; font-size: 1.05rem;
 }
-.upload-logo { font-family: 'Lora', serif; font-size: 2.2rem; font-weight: 600; letter-spacing: -0.5px; margin-bottom: 6px; }
-.upload-logo span { color: var(--accent); }
-.upload-sub { color: var(--text2); font-size: 0.85rem; font-weight: 300; margin-bottom: 48px; letter-spacing: 0.5px; }
-.upload-drop {
-  width: 100%; max-width: 360px; border: 1.5px dashed var(--border2);
-  border-radius: 20px; padding: 40px 20px; text-align: center;
-  cursor: pointer; transition: all 0.25s; background: var(--surface);
-}
-.upload-drop:hover, .upload-drop.drag { border-color: var(--accent); background: var(--accent-dim); }
-.upload-icon { font-size: 3rem; margin-bottom: 14px; opacity: 0.6; }
-.upload-drop h3 { font-family: 'Lora', serif; font-size: 1.1rem; font-weight: 400; margin-bottom: 8px; }
-.upload-drop p { font-size: 0.8rem; color: var(--text2); }
-.upload-btn {
-  margin-top: 20px; width: 100%; max-width: 360px;
-  padding: 16px; background: var(--accent); color: #1a1208;
-  border: none; border-radius: 50px; font-size: 1rem; font-weight: 500;
-  cursor: pointer; font-family: 'DM Sans', sans-serif;
-  transition: opacity 0.2s;
-}
-.upload-btn:hover { opacity: 0.9; }
-#fileInput { display: none; }
-.upload-error { margin-top: 16px; max-width: 360px; text-align: center; color: var(--red); font-size: 0.85rem; min-height: 1.2em; }
+.btn-primary { background: var(--marker); color: var(--on-marker); box-shadow: inset 0 -2px 0 var(--marker-edge); }
+.btn-quiet { background: var(--sunk); }
+.icon-btn { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 14px; flex: none; }
+.icon-btn:hover { background: var(--sunk); }
+.error { color: var(--danger); font-weight: 700; }
+.error:empty { display: none; }
 
-/* ── LOADING ── */
-#loadingScreen {
-  display: none; position: fixed; inset: 0; z-index: 99;
-  background: var(--bg); flex-direction: column;
-  align-items: center; justify-content: center; gap: 20px;
+/* ── Home ── */
+.home {
+  max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px;
+  padding: max(24px, env(safe-area-inset-top)) 20px max(40px, env(safe-area-inset-bottom));
 }
-.loader-ring {
-  width: 48px; height: 48px;
-  border: 2px solid var(--surface3);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
+.home-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.home h1 {
+  font-family: var(--read); font-weight: 600; font-size: clamp(1.75rem, 6.5vw, 2.3rem);
+  line-height: 1.15; letter-spacing: -0.01em; max-width: 15ch; padding-top: 6px;
 }
-.loader-text { color: var(--text2); font-size: 0.85rem; font-weight: 300; }
-.loader-progress { width: 200px; height: 2px; background: var(--surface3); border-radius: 2px; overflow: hidden; }
-.loader-fill { height: 100%; background: var(--accent); width: 0%; transition: width 0.3s; }
+.compose { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; display: flex; flex-direction: column; }
+.compose:focus-within { border-color: var(--ink); }
+.compose textarea {
+  border: 0; background: transparent; color: var(--ink); outline: none; resize: vertical;
+  font-family: var(--read); font-size: 1.1rem; line-height: 1.55; min-height: 30dvh; padding: 16px;
+}
+.compose textarea::placeholder { color: var(--muted); }
+.compose-actions { display: flex; justify-content: space-between; gap: 8px; padding: 0 8px 8px; }
+.file-btn {
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 76px; padding: 14px 18px;
+  border: 2px dashed var(--line); border-radius: 18px; text-align: left;
+}
+.file-btn strong { display: block; font-size: 1.05rem; }
+.file-btn small { color: var(--muted); font-size: 0.9rem; }
+.home.drag .file-btn { border-color: var(--marker-edge); background: var(--marker-soft); }
+.recent h2 { font-size: 1.05rem; margin: 8px 0 6px; }
+.recent ul { list-style: none; }
+.recent li { display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--line); }
+.recent li:last-child { border-bottom: 1px solid var(--line); }
+.recent-open { flex: 1; min-width: 0; text-align: left; padding: 14px 4px; display: flex; flex-direction: column; gap: 5px; }
+.recent-title { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.recent-meta { display: flex; gap: 14px; color: var(--muted); font-size: 0.875rem; }
+.recent-bar { height: 3px; background: var(--sunk); border-radius: 2px; overflow: hidden; }
+.recent-bar i { display: block; height: 100%; background: var(--marker-edge); }
+.recent-del { color: var(--muted); }
 
-/* ── MAIN APP ── */
-#app { display: none; height: 100%; flex-direction: column; }
+/* ── Loading ── */
+.loading {
+  position: fixed; inset: 0; z-index: 70; background: var(--paper); padding: 24px; text-align: center;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+}
+.loading .bar { width: min(260px, 70vw); height: 6px; border-radius: 3px; background: var(--sunk); overflow: hidden; }
+.loading .bar i { display: block; height: 100%; width: 0; background: var(--marker-edge); transition: width 0.2s; }
+.loading p { color: var(--muted); }
 
-/* ── TOP BAR ── */
-#topBar {
-  background: var(--surface); border-bottom: 1px solid var(--border);
-  padding: 10px 16px; display: flex; align-items: center;
-  gap: 10px; flex-shrink: 0; z-index: 20;
+/* ── Reader ── */
+.reader { height: 100dvh; display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); }
+.reader-head {
+  display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--line);
+  padding: max(6px, env(safe-area-inset-top)) 8px 6px;
 }
-.book-title-bar {
-  flex: 1; min-width: 0;
-  font-family: 'Lora', serif; font-size: 0.9rem; font-weight: 400;
-  color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.icon-btn {
-  background: var(--surface2); border: 1px solid var(--border);
-  color: var(--text2); width: 36px; height: 36px;
-  border-radius: var(--radius-sm); display: flex; align-items: center;
-  justify-content: center; cursor: pointer; flex-shrink: 0;
-  font-size: 1rem; transition: all 0.2s;
-}
-.icon-btn:hover { background: var(--surface3); color: var(--text); }
-.icon-btn.active { background: var(--accent-dim); color: var(--accent); border-color: var(--accent); }
+.reader-head h1 { flex: 1; min-width: 0; font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seg { display: flex; background: var(--sunk); border-radius: 999px; padding: 3px; flex: none; }
+.seg button { min-height: 38px; padding: 0 14px; border-radius: 999px; font-weight: 700; font-size: 0.9rem; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+.stage { position: relative; min-height: 0; }
 
-/* ── VIEWER ── */
-#viewerWrap {
-  flex: 1; overflow-y: auto; overflow-x: hidden;
-  display: flex; justify-content: center; align-items: flex-start; /* don't stretch (distort) the page */
-  padding: 16px 10px; background: var(--bg);
-  padding-bottom: calc(var(--player-h) + 20px);
-  scroll-behavior: smooth;
+.text-view { position: absolute; inset: 0; overflow-y: auto; padding: 28px 22px 45vh; }
+.text-inner { max-width: 34em; margin: 0 auto; font-family: var(--read); font-size: var(--text-size); line-height: 1.7; }
+.text-inner p { margin: 0 0 1em; }
+.page-label {
+  display: flex; align-items: center; gap: 10px; margin: 1.6em 0 0.6em;
+  font-family: var(--ui); font-size: 0.8rem; color: var(--muted);
 }
-#pdfCanvas {
-  max-width: 100%; height: auto;
-  border-radius: 6px;
-  box-shadow: 0 8px 40px rgba(0,0,0,0.5);
-  display: block;
+.page-label::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.text-inner section:first-child .page-label { margin-top: 0; }
+.s { cursor: pointer; border-radius: 0.2em; transition: background-color 0.2s; }
+.s.on { background: var(--marker-soft); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+mark {
+  background: var(--marker); color: var(--on-marker); border-radius: 0.18em; padding: 0 0.06em; margin: 0 -0.06em;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
 }
-.page-indicator {
-  position: fixed; top: 58px; right: 14px;
-  background: rgba(14,14,16,0.85); backdrop-filter: blur(8px);
-  border: 1px solid var(--border); border-radius: 20px;
-  padding: 4px 10px; font-size: 0.72rem; color: var(--text2); z-index: 15;
-  font-weight: 500; letter-spacing: 0.3px;
-  transition: opacity 0.3s; pointer-events: none;
+.empty-note { font-family: var(--ui); font-size: 1rem; color: var(--muted); max-width: 30em; }
+
+.page-view { position: absolute; inset: 0; }
+.page-scroll { position: absolute; inset: 0; overflow: auto; padding: 60px 12px 30vh; display: flex; justify-content: center; align-items: flex-start; }
+#pdfCanvas { display: block; background: #fff; border-radius: 6px; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.16); }
+.page-nav {
+  position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 2;
+  display: flex; align-items: center; gap: 2px; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 999px; padding: 2px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+.page-nav .icon-btn { width: 44px; height: 40px; border-radius: 999px; }
+.page-nav span { min-width: 64px; text-align: center; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+
+.follow {
+  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 3;
+  min-height: 44px; padding: 0 18px; border-radius: 999px; background: var(--ink); color: var(--paper);
+  font-weight: 700; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22); white-space: nowrap;
 }
 
-/* ── KINDLE TAP ZONES ── */
-.kindle-zone {
-  position: fixed;
-  top: 60px; 
-  bottom: var(--player-h);
-  width: 20%;
-  z-index: 10;
+/* ── Player ── */
+.player {
+  background: var(--surface); border-top: 1px solid var(--line);
+  padding: 8px 16px max(10px, env(safe-area-inset-bottom));
 }
-.kindle-zone.left { left: 0; }
-.kindle-zone.right { right: 0; }
-
-/* ── SIDE PANELS ── */
-.panel {
-  position: fixed; top: 0; right: -100%; width: 85%; max-width: 320px;
-  height: 100%; background: var(--surface);
-  border-left: 1px solid var(--border); z-index: 50;
-  display: flex; flex-direction: column;
-  transition: right 0.3s cubic-bezier(0.4,0,0.2,1);
-}
-.panel.open { right: 0; }
-.panel-overlay {
-  position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 49;
-  display: none; backdrop-filter: blur(2px);
-}
-.panel-overlay.open { display: block; }
-.panel-header {
-  padding: 18px 16px 14px; border-bottom: 1px solid var(--border);
-  display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
-}
-.panel-header h3 { font-family: 'Lora', serif; font-size: 1rem; font-weight: 600; }
-.panel-close { background: none; border: none; color: var(--text2); font-size: 1.3rem; cursor: pointer; padding: 4px; }
-.panel-body { flex: 1; overflow-y: auto; padding: 12px; }
-
-/* TOC items */
-.toc-item {
-  padding: 10px 12px; border-radius: var(--radius-sm);
-  cursor: pointer; font-size: 0.85rem; color: var(--text2);
-  border-bottom: 1px solid var(--border); transition: all 0.15s;
-  display: flex; align-items: center; gap: 10px;
-}
-.toc-item:hover { background: var(--surface2); color: var(--text); }
-.toc-item.active { color: var(--accent); background: var(--accent-dim2); }
-.toc-page { margin-left: auto; font-size: 0.75rem; color: var(--text3); flex-shrink: 0; }
-
-/* Bookmarks */
-.bookmark-item {
-  padding: 10px 12px; border-radius: var(--radius-sm);
-  cursor: pointer; font-size: 0.83rem; color: var(--text2);
-  border-bottom: 1px solid var(--border); transition: all 0.15s;
-  display: flex; align-items: center; gap: 8px;
-}
-.bookmark-item:hover { background: var(--surface2); color: var(--text); }
-.bookmark-item .bm-page { font-size: 0.72rem; color: var(--accent); font-weight: 500; }
-.bookmark-item .bm-del { margin-left: auto; color: var(--red); font-size: 0.75rem; padding: 2px 6px; background: none; border: none; cursor: pointer; }
-.no-items { padding: 30px 12px; text-align: center; color: var(--text3); font-size: 0.85rem; }
-
-/* Settings panel */
-.setting-row { padding: 14px 12px; border-bottom: 1px solid var(--border); }
-.setting-label { font-size: 0.78rem; color: var(--text3); text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 10px; }
-.setting-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.player > * { max-width: 560px; margin-left: auto; margin-right: auto; }
+.scrub { width: 100%; height: 30px; display: block; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; }
+.scrub::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--ink) var(--pct, 0%), var(--sunk) var(--pct, 0%)); }
+.scrub::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -7px; border-radius: 50%; background: var(--ink); border: 3px solid var(--surface); }
+.scrub::-moz-range-track { height: 6px; border-radius: 3px; background: var(--sunk); }
+.scrub::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--ink); }
+.scrub::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--ink); border: 3px solid var(--surface); }
+.progress-meta { display: flex; justify-content: space-between; color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; margin-top: -2px; }
+.transport { display: grid; grid-template-columns: 1fr auto auto auto 1fr; align-items: center; gap: 14px; margin-top: 6px; }
+.speed { justify-self: start; min-width: 64px; height: 48px; padding: 0 12px; border-radius: 999px; background: var(--sunk); font-weight: 700; font-variant-numeric: tabular-nums; }
+.round { width: 56px; height: 56px; border-radius: 50%; background: var(--sunk); display: grid; place-items: center; }
+.play { width: 76px; height: 76px; border-radius: 50%; background: var(--marker); color: var(--on-marker); display: grid; place-items: center; box-shadow: inset 0 -3px 0 var(--marker-edge); }
+.play .ic { width: 34px; height: 34px; }
+.hands-open { justify-self: end; }
+.player-extra { display: flex; justify-content: space-between; gap: 4px; margin-top: 6px; }
 .chip {
-  padding: 6px 14px; border-radius: 20px; font-size: 0.8rem;
-  background: var(--surface2); border: 1px solid var(--border);
-  cursor: pointer; color: var(--text2); transition: all 0.2s;
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 10px; border-radius: 999px;
+  color: var(--muted); font-size: 0.9rem; font-weight: 700; min-width: 0;
 }
-.chip.active { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
-.setting-slider { width: 100%; accent-color: var(--accent); }
-.setting-val { font-size: 0.82rem; color: var(--accent); font-weight: 500; float: right; }
+.chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip:hover { background: var(--sunk); color: var(--ink); }
+.chip .ic { width: 20px; height: 20px; }
 
-/* ── KARAOKE / SUBTITLE BOX ── */
-#karaokeBox {
-  position: fixed; left: 50%; transform: translateX(-50%);
-  bottom: calc(var(--player-h) + 10px);
-  width: calc(100% - 20px); max-width: 600px;
-  background: var(--overlay); backdrop-filter: blur(16px);
-  border: 1px solid var(--border2); border-radius: 16px;
-  padding: 14px 18px; z-index: 25; min-height: 60px;
-  display: flex; align-items: center; justify-content: center;
-  text-align: center;
+/* ── Hands-free ── */
+.hands {
+  position: fixed; inset: 0; z-index: 50; background: #0C1620; color: #EDF2F6;
+  display: flex; flex-direction: column; user-select: none; -webkit-user-select: none; touch-action: none;
+  padding: max(12px, env(safe-area-inset-top)) 22px max(22px, env(safe-area-inset-bottom));
 }
-#karaokeText {
-  font-family: 'Lora', serif; font-size: 1rem; line-height: 1.6;
-  color: var(--text2); font-style: italic;
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+.hands-top { display: flex; align-items: center; gap: 14px; }
+.hands-top .icon-btn:hover { background: rgba(255, 255, 255, 0.08); }
+.hands-bar { flex: 1; height: 4px; background: rgba(255, 255, 255, 0.14); border-radius: 2px; overflow: hidden; }
+.hands-bar i { display: block; height: 100%; background: var(--marker); }
+.hands-time { color: #93A5B4; font-size: 0.95rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hands-body { flex: 1; display: flex; align-items: center; min-height: 0; overflow: hidden; }
+.hands-text {
+  width: 100%; max-width: 20em; margin: 0 auto; font-family: var(--read);
+  font-size: clamp(1.9rem, 7.4vw, 3.2rem); line-height: 1.3;
 }
-#karaokeText .highlight { color: var(--accent2); font-style: normal; }
-#karaokeBox.hidden { opacity: 0; pointer-events: none; }
+.hands-text.mid { font-size: clamp(1.6rem, 6vw, 2.6rem); }
+.hands-text.long { font-size: clamp(1.3rem, 4.8vw, 2.1rem); }
+.hands-text .done { color: #74889A; }
+.hands-text mark { color: #0C1620; }
+.hands-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; color: #93A5B4; font-size: 0.95rem; }
+.hands-state { font-weight: 700; color: #EDF2F6; background: rgba(255, 255, 255, 0.1); padding: 8px 16px; border-radius: 999px; white-space: nowrap; }
 
-/* ── PLAYER DECK (Streamlit Dodge Patch) ── */
-#playerDeck {
-  position: fixed; bottom: 0; left: 0; right: 0;
-  height: var(--player-h); background: var(--surface);
-  border-top: 1px solid var(--border); z-index: 30;
-  display: flex; flex-direction: column; justify-content: flex-start; gap: 14px;
-  /* ADDED 45px padding to dodge the Streamlit Manage App bar */
-  padding: 14px 18px 45px; 
+/* ── Sheets ── */
+.backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(8, 14, 20, 0.45); }
+.sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; max-width: 640px; margin: 0 auto;
+  max-height: 85dvh; overflow-y: auto; background: var(--surface); border-radius: 22px 22px 0 0;
+  padding: 6px 20px max(20px, env(safe-area-inset-bottom)); box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.2);
+  animation: sheet-up 0.22s ease-out;
 }
+@keyframes sheet-up { from { transform: translateY(28px); opacity: 0.5; } }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 0 4px; }
+.sheet-head h2 { font-size: 1.15rem; }
+.field { padding: 14px 0; border-top: 1px solid var(--line); }
+.field-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.field-row + * { margin-top: 10px; }
+.field label, .field .label { font-weight: 700; }
+.field output { color: var(--muted); font-variant-numeric: tabular-nums; }
+.field select {
+  width: 100%; min-height: 48px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--paper); color: var(--ink); padding: 0 12px; font: inherit;
+}
+.slider { width: 100%; accent-color: var(--ink); height: 28px; }
+.hint { color: var(--muted); font-size: 0.875rem; margin-top: 8px; }
+.toggle {
+  -webkit-appearance: none; appearance: none; flex: none; cursor: pointer; position: relative;
+  width: 52px; height: 32px; border-radius: 999px; background: var(--sunk); border: 1px solid var(--line);
+}
+.toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--muted); transition: transform 0.15s; }
+.toggle:checked { background: var(--marker); border-color: var(--marker-edge); }
+.toggle:checked::after { transform: translateX(20px); background: var(--on-marker); }
+.small-btn { min-height: 40px; padding: 0 14px; border-radius: 999px; background: var(--sunk); font-weight: 700; font-size: 0.9rem; }
+.list { list-style: none; }
+.list li { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--line); }
+.list .main { flex: 1; min-width: 0; min-height: 52px; text-align: left; display: flex; align-items: baseline; gap: 12px; padding: 10px 0; }
+.list .main span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.list .pg { color: var(--muted); font-size: 0.875rem; font-variant-numeric: tabular-nums; flex: none; }
+.list-empty { color: var(--muted); padding: 18px 0; border-top: 1px solid var(--line); }
+.tabs { display: flex; gap: 6px; margin: 4px 0 10px; }
 
-/* Progress area */
-.progress-area { display: flex; align-items: center; gap: 10px; }
-#scrubber {
-  flex: 1; -webkit-appearance: none; appearance: none;
-  height: 3px; border-radius: 3px; outline: none;
-  background: linear-gradient(to right, var(--accent) var(--pct,0%), var(--surface3) var(--pct,0%));
-}
-#scrubber::-webkit-slider-thumb {
-  -webkit-appearance: none; width: 14px; height: 14px;
-  border-radius: 50%; background: var(--accent); cursor: pointer;
-}
-.time-label { font-size: 0.72rem; color: var(--text3); min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
-
-/* Controls row: play buttons on their own row, voice/speed and extras below */
-.controls-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; row-gap: 12px; }
-.controls-row .play-row { order: -1; width: 100%; justify-content: center; }
-
-/* Left — voice + speed */
-.ctl-group { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.mini-select {
-  background: var(--surface2); color: var(--text2);
-  border: 1px solid var(--border); border-radius: var(--radius-sm);
-  padding: 6px 8px; font-size: 0.75rem; outline: none;
-  font-family: 'DM Sans', sans-serif;
-}
-#voiceSelect { max-width: 108px; }
-#speedSelect { max-width: 64px; }
-
-/* Center — main play controls */
-.play-row { display: flex; align-items: center; gap: 14px; }
-.ctl-btn {
-  background: var(--surface2); border: 1px solid var(--border);
-  color: var(--text2); border-radius: 50%; display: flex;
-  align-items: center; justify-content: center; cursor: pointer;
-  transition: all 0.18s; flex-shrink: 0;
-}
-.ctl-btn:active { transform: scale(0.92); }
-.ctl-btn.sm { width: 36px; height: 36px; font-size: 0.9rem; }
-.ctl-btn.lg { width: 52px; height: 52px; font-size: 1.4rem; background: var(--accent); color: #1a1208; border-color: var(--accent); }
-.ctl-btn.lg:hover { background: var(--accent2); }
-
-/* Right — extras */
-.extras-group { display: flex; align-items: center; gap: 6px; }
-.extra-btn {
-  width: 34px; height: 34px; border-radius: var(--radius-sm);
-  background: var(--surface2); border: 1px solid var(--border);
-  color: var(--text2); display: flex; align-items: center;
-  justify-content: center; cursor: pointer; font-size: 0.85rem;
-  transition: all 0.18s;
-}
-.extra-btn:hover { background: var(--surface3); color: var(--text); }
-.extra-btn.on { background: var(--accent-dim); color: var(--accent); border-color: var(--accent); }
-
-/* Page jump pill */
-.page-jump-pill {
-  display: flex; align-items: center; background: var(--surface2);
-  border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden;
-}
-.page-jump-pill input {
-  width: 38px; background: none; border: none; color: var(--text);
-  text-align: center; font-size: 0.8rem; padding: 6px 4px;
-  font-family: 'DM Sans', sans-serif; outline: none;
-}
-.page-jump-pill button {
-  background: var(--accent); color: #1a1208; border: none;
-  padding: 0 8px; height: 32px; font-size: 0.78rem; font-weight: 500;
-  cursor: pointer; font-family: 'DM Sans', sans-serif;
+/* ── Toast ── */
+.toast {
+  position: fixed; left: 50%; transform: translateX(-50%); z-index: 80;
+  bottom: calc(200px + env(safe-area-inset-bottom)); max-width: min(90vw, 420px);
+  background: var(--ink); color: var(--paper); padding: 12px 18px; border-radius: 14px;
+  font-weight: 700; text-align: center; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
 }
 
-/* ── DRIVE MODE ── */
-#driveMode {
-  display: none; position: fixed; inset: 0; z-index: 200;
-  background: #000; flex-direction: column; align-items: center; justify-content: center;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
-.drive-text {
-  font-family: 'Lora', serif; font-size: 1.1rem; color: #fff;
-  max-width: 85%; text-align: center; line-height: 1.7; margin-bottom: 36px;
-  font-style: italic;
+@media (min-width: 720px) {
+  .text-view { padding-top: 40px; }
 }
-.drive-controls { display: flex; gap: 30px; align-items: center; }
-.drive-btn-big {
-  width: 70px; height: 70px; border-radius: 50%;
-  background: #1a1a1a; border: 1px solid #333;
-  color: #ccc; font-size: 1.6rem;
-  display: flex; align-items: center; justify-content: center; cursor: pointer;
-}
-.drive-btn-big.play { width: 86px; height: 86px; background: #c9a96e; color: #1a1208; border: none; font-size: 2rem; }
-.drive-exit {
-  position: absolute; bottom: 50px; left: 50%; transform: translateX(-50%);
-  background: #111; color: #777; border: 1px solid #222;
-  padding: 12px 28px; border-radius: 30px; font-family: 'DM Sans', sans-serif;
-  font-size: 0.85rem; cursor: pointer;
-}
-.drive-time {
-  position: absolute; top: 40px; color: #444; font-size: 0.8rem;
-  font-family: 'DM Sans', sans-serif; text-align: center; width: 100%;
-}
-
-/* ── PAGE INPUT OVERLAY ── */
-#jumpOverlay {
-  display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75);
-  z-index: 60; align-items: center; justify-content: center;
-}
-#jumpOverlay.open { display: flex; }
-.jump-dialog {
-  background: var(--surface); border: 1px solid var(--border2);
-  border-radius: 20px; padding: 24px; width: 260px; text-align: center;
-}
-.jump-dialog h4 { font-family: 'Lora', serif; margin-bottom: 16px; }
-.jump-dialog input {
-  width: 100%; background: var(--surface2); border: 1px solid var(--border2);
-  color: var(--text); border-radius: var(--radius-sm); padding: 12px;
-  font-size: 1.2rem; text-align: center; outline: none;
-  font-family: 'DM Sans', sans-serif; margin-bottom: 16px;
-}
-.jump-dialog .btn-row { display: flex; gap: 10px; }
-.jump-dialog button { flex: 1; padding: 12px; border-radius: 10px; border: none; cursor: pointer; font-family: 'DM Sans', sans-serif; font-size: 0.9rem; }
-.jump-dialog .btn-go { background: var(--accent); color: #1a1208; font-weight: 500; }
-.jump-dialog .btn-cancel { background: var(--surface3); color: var(--text2); }
-
-/* ── ANIMATIONS ── */
-@keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes spin { to { transform: rotate(360deg); } }
-@keyframes sentPop { 0% { transform: scale(1); } 50% { transform: scale(1.02); } 100% { transform: scale(1); } }
-
-/* ── SCROLLBAR ── */
-::-webkit-scrollbar { width: 4px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--surface3); border-radius: 4px; }
-
-/* ── THEME: SEPIA ── */
-body.sepia { --bg: #f5ede0; --surface: #ede3d2; --surface2: #e5d8c5; --surface3: #d9c9b0; --border: rgba(0,0,0,0.08); --border2: rgba(0,0,0,0.15); --text: #3a2e1e; --text2: #7a6a52; --text3: #b0a090; --accent: #8b5e2e; --accent2: #a06d38; --accent-dim: rgba(139,94,46,0.12); --accent-dim2: rgba(139,94,46,0.06); --overlay: rgba(237,227,210,0.94); }
-
-/* ── THEME: PAPER WHITE ── */
-body.paper { --bg: #fafaf8; --surface: #f3f3ef; --surface2: #eaeae5; --surface3: #ddddd7; --border: rgba(0,0,0,0.07); --border2: rgba(0,0,0,0.13); --text: #1a1a18; --text2: #6b6b65; --text3: #b0b0a8; --accent: #2563eb; --accent2: #3b82f6; --accent-dim: rgba(37,99,235,0.1); --accent-dim2: rgba(37,99,235,0.05); --overlay: rgba(243,243,239,0.94); }
 </style>
 </head>
 <body>
 
-<div id="uploadScreen">
-  <div class="upload-logo">fo<span>li</span>o</div>
-  <div class="upload-sub">intelligent audio reader</div>
-  <div class="upload-drop" id="dropZone" onclick="document.getElementById('fileInput').click()">
-    <div class="upload-icon">📖</div>
-    <h3>Drop your book here</h3>
-    <p>PDF files only · Any size</p>
-  </div>
-  <input type="file" id="fileInput" accept=".pdf">
-  <button class="upload-btn" onclick="document.getElementById('fileInput').click()">Choose File</button>
-  <div class="upload-error" id="uploadError" role="alert"></div>
-</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L9.2 4.5A.8.8 0 0 0 8 5.2z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="5" width="4.2" height="14" rx="1.2"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.2"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M6 5v14"/><path d="M18 6.2v11.6L9.5 12z" fill="currentColor"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M18 5v14"/><path d="M6 6.2v11.6L14.5 12z" fill="currentColor"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-fwd" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M7 4h10v16l-5-3.8L7 20z"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-paste" viewBox="0 0 24 24"><rect x="6" y="5" width="12" height="16" rx="2"/><path d="M9.5 3h5v4h-5z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h4"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"/></symbol>
+  <symbol id="i-voice" viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></symbol>
+</svg>
 
-<div id="loadingScreen">
-  <div class="loader-ring"></div>
-  <div class="loader-progress"><div class="loader-fill" id="loadFill"></div></div>
-  <div class="loader-text" id="loadText">Opening book…</div>
-</div>
-
-<div id="app">
-
-  <div id="topBar">
-    <button class="icon-btn" onclick="openPanel('toc')" title="Table of Contents">☰</button>
-    <div class="book-title-bar" id="bookTitle">—</div>
-    <button class="icon-btn" onclick="addBookmark()" id="bmBtn" title="Bookmark">🔖</button>
-    <button class="icon-btn" onclick="openPanel('settings')" title="Settings">⚙</button>
+<!-- ═════════ HOME ═════════ -->
+<main id="home" class="home">
+  <div class="home-top">
+    <h1><label for="pasteBox">What should I read to you?</label></h1>
+    <button class="icon-btn" data-sheet="settings" aria-label="Settings"><svg class="ic"><use href="#i-sliders"/></svg></button>
   </div>
 
-  <div class="page-indicator" id="pageIndicator">1 / 1</div>
-
-  <div id="viewerWrap">
-    <canvas id="pdfCanvas"></canvas>
-  </div>
-
-  <div class="kindle-zone left" onclick="kindleTurn(-1)"></div>
-  <div class="kindle-zone right" onclick="kindleTurn(1)"></div>
-
-  <div id="karaokeBox">
-    <div id="karaokeText">Load a book to start reading.</div>
-  </div>
-
-  <div id="playerDeck">
-    <div class="progress-area">
-      <span class="time-label" id="sentPos">0</span>
-      <input type="range" id="scrubber" min="0" max="100" value="0" step="1">
-      <span class="time-label" id="sentTot">0</span>
+  <div class="compose">
+    <textarea id="pasteBox" placeholder="Paste or type any text here"></textarea>
+    <div class="compose-actions">
+      <button class="btn btn-quiet" id="pasteBtn"><svg class="ic"><use href="#i-paste"/></svg>Paste</button>
+      <button class="btn btn-primary" id="listenBtn"><svg class="ic solid"><use href="#i-play"/></svg>Listen</button>
     </div>
+  </div>
 
-    <div class="controls-row">
-      <div class="ctl-group">
-        <select class="mini-select" id="voiceSelect"></select>
-        <select class="mini-select" id="speedSelect" onchange="changeSpeed(this.value)">
-          <option value="0.7">0.7×</option>
-          <option value="0.85">0.85×</option>
-          <option value="1.0" selected>1×</option>
-          <option value="1.25">1.25×</option>
-          <option value="1.5">1.5×</option>
-          <option value="1.75">1.75×</option>
-          <option value="2.0">2×</option>
-        </select>
+  <button class="file-btn" id="openFileBtn">
+    <svg class="ic"><use href="#i-file"/></svg>
+    <span><strong>Open a file</strong><small>PDF, Word (.docx) or text. You can also drop it here.</small></span>
+  </button>
+  <input type="file" id="fileInput" hidden accept=".pdf,.docx,.txt,.md,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+  <p class="error" id="homeError" role="alert"></p>
+
+  <section class="recent" id="recentSec" hidden>
+    <h2>Continue listening</h2>
+    <ul id="recentList"></ul>
+  </section>
+</main>
+
+<div class="loading" id="loading" hidden>
+  <div class="bar"><i id="loadFill"></i></div>
+  <p id="loadText">Opening…</p>
+</div>
+
+<!-- ═════════ READER ═════════ -->
+<main id="reader" class="reader" hidden>
+  <header class="reader-head">
+    <button class="icon-btn" id="homeBtn" aria-label="Back to home"><svg class="ic"><use href="#i-back"/></svg></button>
+    <h1 id="docTitle"></h1>
+    <div class="seg" id="viewSwitch" role="group" aria-label="View" hidden>
+      <button data-view="text" aria-pressed="true">Text</button>
+      <button data-view="page" aria-pressed="false">Page</button>
+    </div>
+    <button class="icon-btn" data-sheet="contents" aria-label="Contents and bookmarks"><svg class="ic"><use href="#i-list"/></svg></button>
+  </header>
+
+  <div class="stage">
+    <div class="text-view" id="textView"><div class="text-inner" id="textInner"></div></div>
+    <div class="page-view" id="pageView" hidden>
+      <div class="page-nav">
+        <button class="icon-btn" id="prevPageBtn" aria-label="Previous page"><svg class="ic"><use href="#i-back"/></svg></button>
+        <span id="pageIndicator">1 / 1</span>
+        <button class="icon-btn" id="nextPageBtn" aria-label="Next page"><svg class="ic"><use href="#i-fwd"/></svg></button>
       </div>
-
-      <div class="play-row">
-        <button class="ctl-btn sm" onclick="skipSentence(-5)" title="Back 5">⏪</button>
-        <button class="ctl-btn sm" onclick="skipSentence(-1)" title="Back 1">⏮</button>
-        <button class="ctl-btn lg" id="playBtn" onclick="togglePlay()">▶</button>
-        <button class="ctl-btn sm" onclick="skipSentence(1)" title="Next 1">⏭</button>
-        <button class="ctl-btn sm" onclick="skipSentence(5)" title="Next 5">⏩</button>
-      </div>
-
-      <div class="extras-group">
-        <button class="extra-btn" onclick="openPanel('bookmarks')" title="Bookmarks">📚</button>
-        <button class="extra-btn on" id="karaokeTgl" onclick="toggleKaraoke()" title="Reading text">👁</button>
-        <button class="extra-btn" onclick="openJump()" title="Jump to page">↗</button>
-        <button class="extra-btn" onclick="toggleDrive()" title="Drive mode">🚗</button>
-      </div>
+      <div class="page-scroll" id="pageScroll"><canvas id="pdfCanvas"></canvas></div>
     </div>
+    <button class="follow" id="followBtn" hidden>Back to where I am reading</button>
+  </div>
+
+  <footer class="player">
+    <input type="range" class="scrub" id="scrubber" min="0" max="0" value="0" step="1" aria-label="Position">
+    <div class="progress-meta"><span id="progPct">0%</span><span id="timeLeft"></span></div>
+    <div class="transport">
+      <button class="speed" id="speedBtn" aria-label="Reading speed">1×</button>
+      <button class="round" id="prevBtn" aria-label="Previous sentence"><svg class="ic"><use href="#i-prev"/></svg></button>
+      <button class="play" id="playBtn" aria-label="Play"><svg class="ic solid"><use href="#i-play" id="playIcon"/></svg></button>
+      <button class="round" id="nextBtn" aria-label="Next sentence"><svg class="ic"><use href="#i-next"/></svg></button>
+      <button class="round hands-open" id="handsBtn" aria-label="Hands-free mode"><svg class="ic"><use href="#i-expand"/></svg></button>
+    </div>
+    <div class="player-extra">
+      <button class="chip" data-sheet="settings" id="voiceChip"><svg class="ic"><use href="#i-voice"/></svg><span id="voiceName">Voice</span></button>
+      <button class="chip" id="bookmarkBtn"><svg class="ic"><use href="#i-bookmark"/></svg><span>Bookmark</span></button>
+      <button class="chip" data-sheet="settings"><svg class="ic"><use href="#i-sliders"/></svg><span>Settings</span></button>
+    </div>
+  </footer>
+</main>
+
+<!-- ═════════ HANDS-FREE ═════════ -->
+<div class="hands" id="hands" hidden>
+  <div class="hands-top">
+    <button class="icon-btn" id="handsExit" aria-label="Leave hands-free mode"><svg class="ic"><use href="#i-close"/></svg></button>
+    <div class="hands-bar"><i id="handsFill"></i></div>
+    <span class="hands-time" id="handsTime"></span>
+  </div>
+  <div class="hands-body"><p class="hands-text" id="handsText" dir="auto"></p></div>
+  <div class="hands-foot">
+    <span>Tap anywhere to play or pause. Swipe to skip a sentence.</span>
+    <span class="hands-state" id="handsState">Paused</span>
   </div>
 </div>
 
-<div class="panel-overlay" id="overlay" onclick="closePanels()"></div>
+<!-- ═════════ SHEETS ═════════ -->
+<div class="backdrop" id="backdrop" hidden></div>
 
-<div class="panel" id="tocPanel">
-  <div class="panel-header">
-    <h3>Contents</h3>
-    <button class="panel-close" onclick="closePanels()">✕</button>
+<section class="sheet" id="settingsSheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
+  <div class="sheet-head"><h2 id="settingsTitle">Settings</h2><button class="icon-btn" data-close aria-label="Close"><svg class="ic"><use href="#i-close"/></svg></button></div>
+  <div class="field">
+    <div class="field-row"><label for="voiceSelect">Voice</label><button class="small-btn" id="testVoiceBtn">Try it</button></div>
+    <select id="voiceSelect"></select>
+    <p class="hint">Want a more natural voice? On iPhone, download an "Enhanced" or "Premium" voice in Settings, Accessibility, Read &amp; Speak (or Spoken Content), Voices.</p>
   </div>
-  <div class="panel-body" id="tocBody">
-    <div class="no-items">No table of contents found.<br>Use the page jump button to navigate.</div>
+  <div class="field">
+    <div class="field-row"><label for="rateSlider">Speed</label><output id="rateOut">1×</output></div>
+    <input type="range" class="slider" id="rateSlider" min="0.5" max="2.5" step="0.05" value="1">
   </div>
-</div>
-
-<div class="panel" id="bkPanel">
-  <div class="panel-header">
-    <h3>Bookmarks</h3>
-    <button class="panel-close" onclick="closePanels()">✕</button>
+  <div class="field">
+    <div class="field-row"><label for="pauseSlider">Pause between sentences</label><output id="pauseOut">0.25 s</output></div>
+    <input type="range" class="slider" id="pauseSlider" min="0" max="1000" step="50" value="250">
   </div>
-  <div class="panel-body" id="bkBody">
-    <div class="no-items" id="bkEmpty">No bookmarks yet.<br>Tap 🔖 while reading to save a spot.</div>
+  <div class="field">
+    <div class="field-row"><label for="sizeSlider">Text size</label><output id="sizeOut">20</output></div>
+    <input type="range" class="slider" id="sizeSlider" min="16" max="32" step="1" value="20">
   </div>
-</div>
-
-<div class="panel" id="settingsPanel">
-  <div class="panel-header">
-    <h3>Settings</h3>
-    <button class="panel-close" onclick="closePanels()">✕</button>
-  </div>
-  <div class="panel-body">
-    <div class="setting-row">
-      <div class="setting-label">Theme</div>
-      <div class="setting-chips">
-        <div class="chip active" data-theme="dark" onclick="setTheme('dark')">Dark</div>
-        <div class="chip" data-theme="sepia" onclick="setTheme('sepia')">Sepia</div>
-        <div class="chip" data-theme="paper" onclick="setTheme('paper')">Paper</div>
-      </div>
-    </div>
-    <div class="setting-row">
-      <div class="setting-label">PDF Zoom <span class="setting-val" id="zoomVal">1.5×</span></div>
-      <input type="range" class="setting-slider" id="zoomSlider" min="1.0" max="2.5" step="0.1" value="1.5" oninput="changeZoom(this.value)">
-    </div>
-    <div class="setting-row">
-      <div class="setting-label">Reading font size <span class="setting-val" id="fontVal">1rem</span></div>
-      <input type="range" class="setting-slider" id="fontSlider" min="0.8" max="1.4" step="0.05" value="1.0" oninput="changeFontSize(this.value)">
-    </div>
-    <div class="setting-row">
-      <div class="setting-label">Auto-scroll on sentence</div>
-      <div class="setting-chips">
-        <div class="chip active" id="autoscrollOn" onclick="setAutoScroll(true)">On</div>
-        <div class="chip" id="autoscrollOff" onclick="setAutoScroll(false)">Off</div>
+  <div class="field">
+    <div class="field-row"><span class="label" id="themeLabel">Theme</span>
+      <div class="seg" role="group" aria-labelledby="themeLabel" id="themeSeg">
+        <button data-theme-btn="auto" aria-pressed="true">Auto</button>
+        <button data-theme-btn="light" aria-pressed="false">Light</button>
+        <button data-theme-btn="dark" aria-pressed="false">Dark</button>
       </div>
     </div>
-    <div class="setting-row">
-      <div class="setting-label">Sentence pause (ms) <span class="setting-val" id="pauseVal">350ms</span></div>
-      <input type="range" class="setting-slider" id="pauseSlider" min="0" max="800" step="50" value="350" oninput="changePause(this.value)">
-    </div>
-    <div class="setting-row" style="border:none;">
-      <div class="setting-label">Open new book</div>
-      <button onclick="resetApp()" style="width:100%;padding:12px;background:var(--surface3);color:var(--text2);border:none;border-radius:10px;font-family:'DM Sans',sans-serif;cursor:pointer;font-size:0.9rem;margin-top:6px;">Load Different Book</button>
-    </div>
   </div>
-</div>
+  <div class="field">
+    <div class="field-row"><label for="followToggle">Follow along as it reads</label><input type="checkbox" class="toggle" id="followToggle" checked></div>
+  </div>
+</section>
 
-<div id="jumpOverlay">
-  <div class="jump-dialog">
-    <h4>Jump to page</h4>
-    <input type="number" id="jumpInput" min="1" placeholder="Page #" oninput="clampJump()">
-    <div class="btn-row">
-      <button class="btn-cancel" onclick="closeJump()">Cancel</button>
-      <button class="btn-go" onclick="execJump()">Go</button>
-    </div>
+<section class="sheet" id="contentsSheet" role="dialog" aria-modal="true" aria-labelledby="contentsTitle" hidden>
+  <div class="sheet-head"><h2 id="contentsTitle">Contents</h2><button class="icon-btn" data-close aria-label="Close"><svg class="ic"><use href="#i-close"/></svg></button></div>
+  <div class="tabs seg" id="contentsTabs" role="group" aria-label="Show">
+    <button data-tab="outline" aria-pressed="true">Chapters</button>
+    <button data-tab="bookmarks" aria-pressed="false">Bookmarks</button>
   </div>
-</div>
+  <ul class="list" id="outlineList"></ul>
+  <ul class="list" id="bookmarkList" hidden></ul>
+</section>
 
-<div id="driveMode">
-  <div class="drive-time" id="driveTime"></div>
-  <div class="drive-text" id="driveText">Tap play to start.</div>
-  <div class="drive-controls">
-    <button class="drive-btn-big" onclick="skipSentence(-1)">⏮</button>
-    <button class="drive-btn-big play" id="drivePbtn" onclick="togglePlay()">▶</button>
-    <button class="drive-btn-big" onclick="skipSentence(1)">⏭</button>
-  </div>
-  <button class="drive-exit" onclick="toggleDrive()">Exit Drive Mode</button>
-</div>
+<div class="toast" id="toast" role="status" hidden></div>
 
 <script>
-pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-
+'use strict';
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+const MAMMOTH = 'https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js';
 const $ = id => document.getElementById(id);
+const synth = window.speechSynthesis;
 
-/* ─────────── SAVED DATA (stays in this browser) ─────────── */
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = resolve; s.onerror = () => reject(new Error('Could not load ' + src));
+    document.head.appendChild(s);
+  });
+}
+let pdfjsReady = null;
+function ensurePdfJs() {
+  if (!pdfjsReady) {
+    pdfjsReady = (window.pdfjsLib ? Promise.resolve() : loadScript(PDFJS + 'pdf.min.js'))
+      .then(() => { pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'pdf.worker.min.js'; });
+    pdfjsReady.catch(() => { pdfjsReady = null; });
+  }
+  return pdfjsReady;
+}
+
+/* ─────────── SAVED DATA (only in this browser) ─────────── */
 const store = {
   get(key, fallback) {
     try { const v = localStorage.getItem('reader:' + key); return v == null ? fallback : JSON.parse(v); }
     catch (e) { return fallback; }
   },
-  set(key, value) {
-    try { localStorage.setItem('reader:' + key, JSON.stringify(value)); } catch (e) {}
-  }
+  set(key, value) { try { localStorage.setItem('reader:' + key, JSON.stringify(value)); } catch (e) {} },
+  del(key) { try { localStorage.removeItem('reader:' + key); } catch (e) {} }
 };
 
 const settings = Object.assign({
-  theme: 'dark', rate: 1.0, zoom: 1.5, font: 1.0, pauseMs: 350,
-  autoScroll: true, karaoke: true, voice: null
+  theme: 'auto', rate: 1, pauseMs: 250, textSize: 20, follow: true, voice: null, voiceFa: null
 }, store.get('settings', {}));
+if (!['auto', 'light', 'dark'].includes(settings.theme)) settings.theme = 'auto';
 function saveSettings() { store.set('settings', settings); }
 
+/* Big content (sentences, PDF file) goes in IndexedDB; small things in localStorage. */
+const docsDB = (() => {
+  const memory = new Map();
+  let dbp = null;
+  function open() {
+    if (!dbp) dbp = new Promise((resolve, reject) => {
+      if (!window.indexedDB) return reject(new Error('No IndexedDB'));
+      const r = indexedDB.open('reader', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('docs', { keyPath: 'id' });
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+    });
+    return dbp;
+  }
+  function run(mode, fn) {
+    return open().then(db => new Promise((resolve, reject) => {
+      const t = db.transaction('docs', mode);
+      const req = fn(t.objectStore('docs'));
+      t.oncomplete = () => resolve(req.result);
+      t.onerror = t.onabort = () => reject(t.error);
+    }));
+  }
+  return {
+    put: d => run('readwrite', s => s.put(d)).then(() => true).catch(e => { console.warn('Save failed:', e); memory.set(d.id, d); return false; }),
+    get: id => run('readonly', s => s.get(id)).then(r => r || memory.get(id)).catch(() => memory.get(id)),
+    del: id => run('readwrite', s => s.delete(id)).catch(() => {}).then(() => memory.delete(id))
+  };
+})();
+
+const LIBRARY_MAX = 40;
+function library() { return store.get('library', []); }
+function remember(meta) {
+  let list = library().filter(d => d.id !== meta.id);
+  list.unshift(Object.assign({}, meta, { updatedAt: Date.now() }));
+  list.slice(LIBRARY_MAX).forEach(d => { docsDB.del(d.id); store.del('progress:' + d.id); });
+  store.set('library', list.slice(0, LIBRARY_MAX));
+}
+function forget(id) {
+  store.set('library', library().filter(d => d.id !== id));
+  docsDB.del(id); store.del('progress:' + id);
+}
+
 /* ─────────── STATE ─────────── */
-let pdfDoc = null;
-let sentences = [];        // { text, page, x, y }  (x/y = where the sentence starts on its page, PDF units)
+let doc = null;            // { id, title, kind, lang, sentences, outline, pages, pdf }
+let sentences = [];        // { text, page, x, y, para, words }
+let wordsBefore = [], totalWords = 0;
 let idx = 0;
 let isPlaying = false;
 let bookmarks = [];        // { sentIdx, page, label }
-let bookKey = null;        // identifies the open file, for its saved position and bookmarks
-let currentPage = 1;
-let driveOpen = false;
-let driveClockInterval = null;
+let spans = [];
+let activeIdx = -1;
+let view = 'text';
+let followPaused = false;
+let programmaticScrollUntil = 0;
+let handsOpen = false, handsClock = null;
 let readingTimeout = null;
 let speakGen = 0;          // bumped on every stop/restart, so events from old speech are ignored
 let currentUtt = null;     // kept so Chrome does not garbage-collect it (its onend would never fire)
+let pdfDoc = null, pdfDocId = null, currentPage = 1;
 
-function saveBook() {
-  if (bookKey) store.set('book:' + bookKey, { idx, bookmarks });
+function saveProgress() { if (doc) store.set('progress:' + doc.id, { idx, bookmarks }); }
+
+/* ─────────── TEXT → SENTENCES ─────────── */
+/* Pasted or typed text: tidy spaces, re-join lines that were wrapped mid-sentence,
+   and keep one line per paragraph. */
+function normalizeText(raw) {
+  let t = String(raw || '').replace(/\r\n?/g, '\n').replace(/[\t  ]+/g, ' ');
+  t = t.replace(/([A-Za-z])-\n\s*([a-z])/g, '$1$2');
+  t = t.replace(/([^\n.!?…:;؟"”’)\]])[ ]?\n[ ]?(?=[a-z])/g, '$1 ');
+  t = t.split('\n').map(l => l.trim()).filter(Boolean).join('\n');
+  return t.trim();
 }
 
-/* ─────────── DRAG + FILE INPUT ─────────── */
-const dropZone = $('dropZone');
-const isPdf = f => f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
-dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag'); });
-dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag'));
-dropZone.addEventListener('drop', e => {
-  e.preventDefault(); dropZone.classList.remove('drag');
-  const f = e.dataTransfer.files[0];
-  if (isPdf(f)) loadPDF(f);
-  else if (f) setUploadError('That is not a PDF file.');
-});
-
-$('fileInput').addEventListener('change', e => {
-  const f = e.target.files[0];
-  if (isPdf(f)) loadPDF(f);
-  else if (f) setUploadError('That is not a PDF file.');
-});
-
-function setUploadError(msg) { $('uploadError').textContent = msg || ''; }
-
-/* ─────────── LOAD PDF ─────────── */
-async function loadPDF(file) {
-  setUploadError('');
-  show('loadingScreen'); hide('uploadScreen');
-  try {
-    setLoad(5, 'Reading file…');
-    const buf = await file.arrayBuffer();
-    setLoad(20, 'Parsing PDF…');
-    pdfDoc = await pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
-    $('bookTitle').textContent = file.name.replace(/\.pdf$/i, '');
-    $('jumpInput').max = pdfDoc.numPages;
-    bookKey = file.name + '|' + file.size + '|' + pdfDoc.numPages;
-
-    setLoad(30, 'Extracting text…');
-    await extractAllText();
-
-    // Pick up where you left off in this book
-    const saved = store.get('book:' + bookKey, null);
-    bookmarks = (saved && Array.isArray(saved.bookmarks))
-      ? saved.bookmarks.filter(b => b.sentIdx < sentences.length) : [];
-    idx = (saved && saved.idx >= 0 && saved.idx < sentences.length) ? saved.idx : 0;
-
-    setLoad(85, 'Loading outline…');
-    await loadOutline();
-    loadVoices();
-
-    setLoad(95, 'Rendering page…');
-    await renderPage(sentences.length ? sentences[idx].page : 1);
-    setLoad(100, idx > 0 ? 'Resuming where you left off…' : 'Ready!');
-    setTimeout(() => {
-      hide('loadingScreen'); show('app');
-      if (!sentences.length) $('karaokeText').textContent = 'No readable text found in this PDF (it may be scanned images).';
-      else updateUI(true);
-    }, 400);
-  } catch (err) {
-    console.warn('Could not open PDF:', err);
-    if (pdfDoc) { pdfDoc.destroy(); pdfDoc = null; }
-    bookKey = null;
-    hide('loadingScreen'); show('uploadScreen');
-    $('fileInput').value = '';
-    setUploadError(err && err.name === 'PasswordException'
-      ? 'This PDF is password-protected. Remove the password and try again.'
-      : 'Could not open this file. It may be damaged or not a real PDF.');
-  }
-}
-
-function setLoad(pct, msg) {
-  $('loadFill').style.width = pct + '%';
-  $('loadText').textContent = msg;
-}
-
-/* ─────────── RENDER PAGE ───────────
-   Renders run one at a time. If more requests come in while one is running
-   (fast page turns, dragging the zoom slider), only the latest is drawn. */
-let renderChain = Promise.resolve();
-let renderWanted = null;
-let shownPage = 0, shownZoom = 0, shownViewport = null;
-
-function renderPage(n) {
-  if (!pdfDoc) return Promise.resolve();
-  currentPage = n;
-  $('pageIndicator').textContent = n + ' / ' + pdfDoc.numPages;
-  $('jumpInput').value = n;
-  renderWanted = { page: n, zoom: settings.zoom };
-  renderChain = renderChain.then(doRender).catch(err => console.error('Render failed:', err));
-  return renderChain;
-}
-
-async function doRender() {
-  const want = renderWanted, doc = pdfDoc;
-  if (!want || !doc) return;
-  if (want.page === shownPage && want.zoom === shownZoom) return;
-  const page = await doc.getPage(want.page);
-  if (doc !== pdfDoc) return;
-  const vp = page.getViewport({ scale: want.zoom });
-  const canvas = $('pdfCanvas');
-  canvas.width = vp.width; canvas.height = vp.height;
-  await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
-  shownPage = want.page; shownZoom = want.zoom; shownViewport = vp;
-}
-
-/* Scroll so the sentence being read sits near the top of the screen */
-function scrollToSentence(s) {
-  if (!settings.autoScroll || s.y == null || !shownViewport || shownPage !== s.page) return;
-  const wrap = $('viewerWrap'), canvas = $('pdfCanvas');
-  const [, cy] = shownViewport.convertToViewportPoint(s.x || 0, s.y);
-  const ratio = canvas.clientHeight / canvas.height;
-  const canvasTop = canvas.getBoundingClientRect().top - wrap.getBoundingClientRect().top + wrap.scrollTop;
-  wrap.scrollTop = Math.max(0, canvasTop + cy * ratio - wrap.clientHeight * 0.2);
-}
-
-/* ─────────── EXTRACT TEXT ─────────── */
-async function extractAllText() {
-  const pages = [];
-  const total = pdfDoc.numPages;
-  for (let i = 1; i <= total; i++) {
-    setLoad(30 + Math.round((i / total) * 50), `Reading page ${i}/${total}…`);
-    const page = await pdfDoc.getPage(i);
-    const tc = await page.getTextContent();
-    pages.push(pageText(tc.items));
-  }
-  sentences = buildSentences(pages);
-  const scrubber = $('scrubber');
-  scrubber.max = Math.max(0, sentences.length - 1);
-  scrubber.value = 0;
-  $('sentTot').textContent = sentences.length;
-  updateScrubberFill();
-}
-
-/* Join a page's text pieces. Adds a space only where there is a real gap or
-   a new line, and joins words hyphenated across a line break. Records where
-   each piece starts so a sentence can be found on the page later. */
+/* A PDF page's text pieces → one string. Adds spaces only at real gaps, joins words
+   hyphenated across lines, marks paragraph breaks with \n, and remembers where each
+   piece sits on the page. */
 function pageText(items) {
   let text = '';
-  const marks = [];          // { offset, x, y }
-  let prev = null, prevEOL = false, pendingGap = false;
+  const marks = [];
+  let prev = null, prevEOL = false, pendingGap = false, lineX = null;
   for (const it of items) {
     if (typeof it.str !== 'string') continue;
     const str = it.str.replace(/\s+/g, ' ');
-    if (!str.trim()) {                       // a space or line-end marker
-      if (str) pendingGap = true;
-      if (it.hasEOL) prevEOL = true;
-      continue;
-    }
-    let newLine = prevEOL;
-    let gap = prevEOL || pendingGap;
+    if (!str.trim()) { if (str) pendingGap = true; if (it.hasEOL) prevEOL = true; continue; }
+    const size = it.height || (prev && prev.height) || 10;
+    let newLine = prevEOL, gap = prevEOL || pendingGap, para = false;
     pendingGap = false;
-    if (prev && !gap) {
-      const size = it.height || prev.height || 10;
-      const sameLine = Math.abs(it.transform[5] - prev.transform[5]) < size * 0.5;
-      if (!sameLine) { gap = true; newLine = true; }
-      else gap = (it.transform[4] - (prev.transform[4] + (prev.width || 0))) > size * 0.15;
+    if (prev) {
+      const dy = Math.abs(it.transform[5] - prev.transform[5]);
+      const sameLine = dy < size * 0.5;
+      if (!sameLine) { newLine = true; gap = true; }
+      else if (!gap) gap = (it.transform[4] - (prev.transform[4] + (prev.width || 0))) > size * 0.15;
+      if (!sameLine) {
+        if (dy > size * 1.75) para = true;
+        else if (lineX != null && it.transform[4] > lineX + size * 1.2 && /[.!?…:؟"”]\s*$/.test(text)) para = true;
+      }
     }
-    if (text && newLine && /[A-Za-z]-$/.test(text) && /^[a-z]/.test(str)) {
-      text = text.slice(0, -1);              // "infor-" + "mation" → "information"
-    } else if (text && gap && !/\s$/.test(text)) {
-      text += ' ';
-    }
+    if (text && newLine && /[A-Za-z]-$/.test(text) && /^[a-z]/.test(str)) text = text.slice(0, -1);
+    else if (text && para) text = text.replace(/ $/, '') + '\n';
+    else if (text && gap && !/\s$/.test(text)) text += ' ';
+    if (newLine || !prev) lineX = it.transform[4];
     marks.push({ offset: text.length, x: it.transform[4], y: it.transform[5] });
     text += str;
     prev = it; prevEOL = !!it.hasEOL;
@@ -735,18 +560,16 @@ function pageText(items) {
   return { text, marks };
 }
 
-/* Abbreviations that end in a dot but do not end a sentence */
 const ABBR_ALWAYS = /(?:^|[\s(“"])(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|Mt|vs|etc|e\.g|i\.e|cf|al|approx|Inc|Ltd|Corp|U\.S|U\.K|[A-Z])\.$/;
 const ABBR_BEFORE_NUMBER = /(?:^|[\s(“"])(?:No|Nos|Vol|Vols|p|pp|Fig|Figs|Eq|Eqs|Ch|ch|Sec|Art|Ref|Tab)\.$/i;
 
-/* Split text into sentence ranges [{start, end}] */
 function splitSentences(text) {
-  let ranges = [];
+  const ranges = [];
   if (typeof Intl !== 'undefined' && Intl.Segmenter) {
     const seg = new Intl.Segmenter(undefined, { granularity: 'sentence' });
     for (const s of seg.segment(text)) ranges.push({ start: s.index, end: s.index + s.segment.length });
   } else {
-    const re = /[.!?…؟]+["'”’)\]]*\s+(?=["'“‘(\[]?[A-Z0-9؀-ۿ])/g;
+    const re = /(?:[.!?…؟]+["'”’)\]]*\s+(?=["'“‘(\[]?[A-Z0-9؀-ۿ])|\n+)/g;
     let last = 0, m;
     while ((m = re.exec(text))) { ranges.push({ start: last, end: m.index + m[0].length }); last = m.index + m[0].length; }
     if (last < text.length) ranges.push({ start: last, end: text.length });
@@ -755,9 +578,11 @@ function splitSentences(text) {
   for (const r of ranges) {
     const prev = out[out.length - 1];
     if (prev) {
-      const prevText = text.slice(prev.start, prev.end).trimEnd();
+      const prevRaw = text.slice(prev.start, prev.end);
+      const prevText = prevRaw.trimEnd();
       const next = text.slice(r.start, r.end).trimStart();
-      if (ABBR_ALWAYS.test(prevText) || (ABBR_BEFORE_NUMBER.test(prevText) && /^[\d(]/.test(next))) {
+      if (!/\n\s*$/.test(prevRaw) &&
+          (ABBR_ALWAYS.test(prevText) || (ABBR_BEFORE_NUMBER.test(prevText) && /^[\d(]/.test(next)))) {
         prev.end = r.end; continue;
       }
     }
@@ -766,15 +591,14 @@ function splitSentences(text) {
   return out;
 }
 
-/* Very long "sentences" (tables, text with no full stops) are cut into
-   pieces at commas or spaces: some browsers stop speaking after ~15 seconds. */
+/* Very long sentences are cut at commas or spaces: some browsers stop speaking after ~15 s. */
 const MAX_CHUNK = 280;
 function chunkRange(text, r) {
   const out = [];
   let s = r.start;
   while (r.end - s > MAX_CHUNK) {
     const piece = text.slice(s, s + MAX_CHUNK);
-    let cut = Math.max(piece.lastIndexOf(', '), piece.lastIndexOf('; '), piece.lastIndexOf(': '));
+    let cut = Math.max(piece.lastIndexOf(', '), piece.lastIndexOf('; '), piece.lastIndexOf(': '), piece.lastIndexOf('، '));
     if (cut < MAX_CHUNK * 0.4) cut = piece.lastIndexOf(' ');
     if (cut <= 0) cut = MAX_CHUNK - 1;
     out.push({ start: s, end: s + cut + 1 });
@@ -784,8 +608,8 @@ function chunkRange(text, r) {
   return out;
 }
 
-/* pages: [{ text, marks }] → sentences. All pages are read as one text, so a
-   sentence that runs onto the next page stays whole (it belongs to the page it starts on). */
+/* pages: [{ text, marks, page }] → sentences. Pages are read as one text, so a sentence
+   that runs onto the next page stays whole (it belongs to the page it starts on). */
 function buildSentences(pages) {
   let full = '';
   const starts = [];
@@ -794,151 +618,507 @@ function buildSentences(pages) {
     starts.push(full.length);
     full += p.text;
   });
-  const result = [];
-  for (const r of splitSentences(full)) {
-    for (const c of chunkRange(full, r)) {
+  const out = [];
+  const ranges = splitSentences(full);
+  let pendingPara = true;
+  ranges.forEach((r, ri) => {
+    const startsPara = pendingPara || (ri > 0 && /\n\s*$/.test(full.slice(ranges[ri - 1].start, ranges[ri - 1].end)));
+    let used = false;
+    chunkRange(full, r).forEach(c => {
       const raw = full.slice(c.start, c.end);
-      const text = raw.trim();
-      if (!/[\p{L}\p{N}]/u.test(text)) continue;
+      const text = raw.replace(/\s+/g, ' ').trim();
+      if (!/[\p{L}\p{N}]/u.test(text)) return;
       const at = c.start + (raw.length - raw.trimStart().length);
       let pi = 0;
       while (pi + 1 < starts.length && starts[pi + 1] <= at) pi++;
       const local = at - starts[pi];
-      const marks = pages[pi].marks || [];
       let mark = null;
-      for (const m of marks) { if (m.offset <= local) mark = m; else break; }
-      result.push({ text, page: pi + 1, x: mark ? mark.x : null, y: mark ? mark.y : null });
+      for (const m of pages[pi].marks || []) { if (m.offset <= local) mark = m; else break; }
+      out.push({
+        text, page: pages[pi].page == null ? null : pages[pi].page,
+        x: mark ? mark.x : null, y: mark ? mark.y : null,
+        para: startsPara && !used, words: text.split(' ').length
+      });
+      used = true;
+    });
+    pendingPara = startsPara && !used;
+  });
+  return out;
+}
+
+function detectLang(text) {
+  const sample = text.slice(0, 6000);
+  const arabic = (sample.match(/[؀-ۿ]/g) || []).length;
+  const latin = (sample.match(/[A-Za-z]/g) || []).length;
+  return arabic > latin ? 'fa' : null;
+}
+function titleFrom(text) {
+  const words = text.split('\n')[0].split(/\s+/).slice(0, 8).join(' ');
+  return words.length > 60 ? words.slice(0, 58) + '…' : (words + (text.length > words.length ? '…' : ''));
+}
+function hash(str) {
+  let h = 5381;
+  for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36) + str.length.toString(36);
+}
+const stripExt = name => name.replace(/\.[a-z0-9]+$/i, '');
+
+/* ─────────── OPENING THINGS ─────────── */
+function showLoading(pct, msg) { $('loading').hidden = false; $('loadFill').style.width = pct + '%'; $('loadText').textContent = msg; }
+function hideLoading() { $('loading').hidden = true; }
+function showHomeError(msg) { $('homeError').textContent = msg || ''; }
+
+async function saveDoc(d) {
+  let ok = await docsDB.put(d);
+  if (!ok && d.pdf) { ok = await docsDB.put(Object.assign({}, d, { pdf: null })); }
+  remember({ id: d.id, title: d.title, kind: d.kind, count: d.sentences.length, words: d.sentences.reduce((a, s) => a + s.words, 0) });
+}
+
+async function openText(raw, opts = {}) {
+  showHomeError('');
+  const text = normalizeText(raw);
+  if (!/[\p{L}\p{N}]/u.test(text)) { showHomeError('There is no text to read yet. Paste or type something first.'); return false; }
+  const d = {
+    id: opts.id || ('t' + hash(text)), title: opts.title || titleFrom(text), kind: opts.kind || 'text',
+    lang: detectLang(text), sentences: buildSentences([{ text, marks: [], page: null }]), outline: [], pdf: null
+  };
+  await saveDoc(d);
+  startReader(d, opts.autoplay);
+  return true;
+}
+
+async function openFile(file) {
+  showHomeError('');
+  const name = file.name || 'File';
+  const ext = ((name.match(/\.([a-z0-9]+)$/i) || [])[1] || '').toLowerCase();
+  const id = 'f' + hash(name + '|' + file.size + '|' + (file.lastModified || 0));
+  try {
+    if (ext === 'pdf' || file.type === 'application/pdf') return await openPdf(file, id);
+    if (ext === 'docx') {
+      showLoading(20, 'Opening Word file…');
+      if (!window.mammoth) await loadScript(MAMMOTH);
+      const result = await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
+      hideLoading();
+      return await openText(result.value, { id, title: stripExt(name), kind: 'docx' });
+    }
+    if (ext === 'txt' || ext === 'md' || (file.type || '').startsWith('text/')) {
+      return await openText(await file.text(), { id, title: stripExt(name), kind: 'txt' });
+    }
+    if (ext === 'doc') { showHomeError('Old Word files (.doc) can’t be opened. Save it as .docx in Word and try again.'); return; }
+    showHomeError('This kind of file can’t be opened yet. Open a PDF, Word (.docx) or text file.');
+  } catch (err) {
+    console.warn('Could not open file:', err);
+    hideLoading();
+    showHomeError(err && err.name === 'PasswordException'
+      ? 'This PDF is password-protected. Remove the password and try again.'
+      : 'Could not open this file. It may be damaged, or the internet connection may be off.');
+  }
+}
+
+async function openPdf(file, id) {
+  showLoading(5, 'Reading file…');
+  await ensurePdfJs();
+  const buf = await file.arrayBuffer();
+  const keep = buf.slice(0);                     // pdf.js may take over the buffer it is given
+  showLoading(12, 'Opening PDF…');
+  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
+  const pages = [];
+  for (let i = 1; i <= pdf.numPages; i++) {
+    showLoading(12 + Math.round((i / pdf.numPages) * 75), `Reading page ${i} of ${pdf.numPages}…`);
+    const page = await pdf.getPage(i);
+    const tc = await page.getTextContent();
+    pages.push(Object.assign(pageText(tc.items), { page: i }));
+  }
+  showLoading(90, 'Finding chapters…');
+  const outline = await flatOutline(pdf);
+  const d = {
+    id, title: stripExt(file.name), kind: 'pdf', pages: pdf.numPages, outline,
+    lang: detectLang(pages.map(p => p.text).join(' ')), sentences: buildSentences(pages),
+    pdf: keep.byteLength < 80e6 ? keep : null
+  };
+  showLoading(97, 'Saving…');
+  await saveDoc(d);
+  hideLoading();
+  if (pdfDoc && pdfDoc !== pdf) pdfDoc.destroy();
+  pdfDoc = pdf; pdfDocId = id;
+  startReader(d);
+}
+
+async function flatOutline(pdf) {
+  const out = [];
+  async function destToPage(dest) {
+    try {
+      if (typeof dest === 'string') dest = await pdf.getDestination(dest);
+      if (!Array.isArray(dest)) return null;
+      const ref = dest[0];
+      return (typeof ref === 'number' ? ref : await pdf.getPageIndex(ref)) + 1;
+    } catch (e) { return null; }
+  }
+  async function walk(items, depth) {
+    for (const it of items) {
+      out.push({ title: it.title || '—', page: it.dest ? await destToPage(it.dest) : null, depth });
+      if (it.items && it.items.length && out.length < 2000) await walk(it.items, depth + 1);
     }
   }
-  return result;
+  try { const o = await pdf.getOutline(); if (o) await walk(o, 0); } catch (e) { console.warn('Outline failed:', e); }
+  return out;
 }
 
-/* ─────────── KINDLE PAGE TURNS ─────────── */
-function kindleTurn(dir) {
-  if (!pdfDoc) return;
-  jumpToPage(currentPage + dir);
+async function openRecent(id) {
+  showHomeError('');
+  const d = await docsDB.get(id);
+  if (!d) { forget(id); renderHome(); showHomeError('That one is no longer saved here. Open or paste it again.'); return; }
+  const meta = library().find(m => m.id === id);
+  if (meta) remember(meta);
+  startReader(d);
 }
 
-/* ─────────── TOC / OUTLINE ─────────── */
-const TOC_EMPTY = '<div class="no-items">No table of contents found.<br>Use the page jump button to navigate.</div>';
+/* ─────────── READER ─────────── */
+function startReader(d, autoplay) {
+  setPlaying(false); stopSpeech();
+  doc = d; sentences = d.sentences || [];
+  wordsBefore = []; totalWords = 0;
+  sentences.forEach(s => { wordsBefore.push(totalWords); totalWords += s.words; });
+  const p = store.get('progress:' + d.id, null);
+  idx = p && p.idx >= 0 && p.idx < sentences.length ? p.idx : 0;
+  bookmarks = p && Array.isArray(p.bookmarks) ? p.bookmarks.filter(b => b.sentIdx < sentences.length) : [];
+  if (pdfDoc && pdfDocId !== d.id) { pdfDoc.destroy(); pdfDoc = null; pdfDocId = null; }
 
-async function loadOutline() {
-  const body = $('tocBody');
-  body.innerHTML = TOC_EMPTY;
-  try {
-    const outline = await pdfDoc.getOutline();
-    if (!outline || outline.length === 0) return;
-    body.innerHTML = '';
-    await renderOutline(outline, body, 0);
-  } catch (e) { console.warn('Outline failed:', e); }
+  $('docTitle').textContent = d.title;
+  document.title = d.title + ' – Read aloud';
+  $('scrubber').max = Math.max(0, sentences.length - 1);
+  renderText();
+  $('viewSwitch').hidden = !(d.kind === 'pdf' && (d.pdf || pdfDocId === d.id));
+  $('home').hidden = true; $('reader').hidden = false;
+  followPaused = false; activeIdx = -1;
+  updateVoiceUI();
+  if (d.lang === 'fa' && !currentVoice()) toast('This text looks Persian, but this device has no Persian voice.');
+  setView(!sentences.length && d.kind === 'pdf' ? 'page' : 'text');
+  if (autoplay && sentences.length) { setPlaying(true); speakCurrent(); }
 }
 
-async function destToPage(dest) {
-  try {
-    if (typeof dest === 'string') dest = await pdfDoc.getDestination(dest);
-    if (!Array.isArray(dest)) return null;
-    const ref = dest[0];
-    const index = (typeof ref === 'number') ? ref : await pdfDoc.getPageIndex(ref);
-    return index + 1;
-  } catch (e) { return null; }
+function goHome() {
+  setPlaying(false); stopSpeech(); saveProgress();
+  if (handsOpen) closeHands();
+  closeSheets();
+  $('reader').hidden = true; $('home').hidden = false;
+  $('toast').hidden = true;
+  document.title = 'Read aloud';
+  renderHome();
 }
 
-async function renderOutline(items, container, depth) {
-  for (const item of items) {
-    const page = item.dest ? await destToPage(item.dest) : null;
-    const div = document.createElement('div');
-    div.className = 'toc-item';
-    div.style.paddingLeft = (12 + depth * 16) + 'px';
-    div.textContent = item.title || '—';
-    const pg = document.createElement('span');
-    pg.className = 'toc-page'; pg.textContent = page || '';
-    div.appendChild(pg);
-    div.onclick = () => {
-      if (page) jumpToPage(page);
-      closePanels();
-      document.querySelectorAll('.toc-item').forEach(el => el.classList.remove('active'));
-      div.classList.add('active');
-    };
-    container.appendChild(div);
-    if (item.items && item.items.length) await renderOutline(item.items, container, depth + 1);
+function renderText() {
+  const inner = $('textInner');
+  inner.textContent = '';
+  spans = [];
+  if (!sentences.length) {
+    const p = document.createElement('p');
+    p.className = 'empty-note';
+    p.textContent = doc.kind === 'pdf'
+      ? 'No readable text was found in this PDF. It may be scanned pages. Use Page view to see it.'
+      : 'There is no text to read.';
+    inner.appendChild(p);
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  let section = null, p = null, lastPage;
+  sentences.forEach((s, i) => {
+    if (!section || s.page !== lastPage) {
+      section = document.createElement('section');
+      if (doc.kind === 'pdf' && s.page != null) {
+        const label = document.createElement('div');
+        label.className = 'page-label'; label.textContent = 'Page ' + s.page;
+        section.appendChild(label);
+      }
+      frag.appendChild(section);
+      lastPage = s.page; p = null;
+    }
+    if (!p || s.para) { p = document.createElement('p'); p.dir = 'auto'; section.appendChild(p); }
+    else p.appendChild(document.createTextNode(' '));
+    const span = document.createElement('span');
+    span.className = 's'; span.dataset.i = i; span.textContent = s.text;
+    p.appendChild(span);
+    spans.push(span);
+  });
+  inner.appendChild(frag);
+}
+
+async function setView(v) {
+  view = v;
+  $('textView').hidden = v !== 'text';
+  $('pageView').hidden = v !== 'page';
+  document.querySelectorAll('#viewSwitch button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === v)));
+  if (v === 'page') {
+    if (!(await ensurePdfDoc())) {
+      toast('Open the PDF file again to see its pages.');
+      if (sentences.length) setView('text');
+      return;
+    }
+    shownKey = null;
+    await renderPage(sentences.length ? sentences[idx].page : currentPage);
+    updateUI({ scroll: 'instant' });
+  } else {
+    updateUI({ scroll: 'instant' });
   }
 }
 
+async function ensurePdfDoc() {
+  if (!doc || doc.kind !== 'pdf') return false;
+  if (pdfDoc && pdfDocId === doc.id) return true;
+  if (!doc.pdf) return false;
+  try {
+    await ensurePdfJs();
+    pdfDoc = await pdfjsLib.getDocument({ data: new Uint8Array(doc.pdf.slice(0)) }).promise;
+    pdfDocId = doc.id;
+    return true;
+  } catch (e) { console.warn('Could not reopen PDF:', e); return false; }
+}
+
+/* ─────────── PAGE VIEW ───────────
+   Renders run one at a time; if more requests arrive meanwhile, only the latest is drawn. */
+let renderChain = Promise.resolve();
+let renderWanted = null, shownKey = null, shownPage = 0, shownViewport = null;
+
+function renderPage(n) {
+  if (!pdfDoc) return Promise.resolve();
+  currentPage = n;
+  $('pageIndicator').textContent = n + ' / ' + pdfDoc.numPages;
+  renderWanted = n;
+  renderChain = renderChain.then(doRender).catch(err => console.warn('Render failed:', err));
+  return renderChain;
+}
+
+async function doRender() {
+  const pdf = pdfDoc, n = renderWanted;
+  if (!pdf || !n || view !== 'page') return;
+  const width = Math.min($('pageScroll').clientWidth - 24, 900);
+  const key = pdfDocId + ':' + n + ':' + width;
+  if (key === shownKey) return;
+  const page = await pdf.getPage(n);
+  if (pdf !== pdfDoc) return;
+  const base = page.getViewport({ scale: 1 });
+  const cssScale = Math.max(0.2, width / base.width);
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const vp = page.getViewport({ scale: cssScale * dpr });
+  const canvas = $('pdfCanvas');
+  canvas.width = Math.floor(vp.width); canvas.height = Math.floor(vp.height);
+  canvas.style.width = Math.floor(base.width * cssScale) + 'px';
+  canvas.style.height = Math.floor(base.height * cssScale) + 'px';
+  await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+  shownKey = key; shownPage = n; shownViewport = vp;
+}
+
+function scrollPageToSentence(s, behavior) {
+  if (s.y == null || !shownViewport || shownPage !== s.page) return;
+  const box = $('pageScroll'), canvas = $('pdfCanvas');
+  const [, cy] = shownViewport.convertToViewportPoint(s.x || 0, s.y);
+  const ratio = canvas.clientHeight / canvas.height;
+  const canvasTop = canvas.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+  programmaticScrollUntil = Date.now() + 800;
+  box.scrollTo({ top: Math.max(0, canvasTop + cy * ratio - box.clientHeight * 0.3), behavior });
+}
+
+function jumpToPage(n) {
+  if (!doc || doc.kind !== 'pdf' || !(n >= 1 && n <= (doc.pages || 1))) return;
+  const fi = sentences.findIndex(s => s.page >= n);
+  if (fi !== -1 && sentences[fi].page === n) { goToSentence(fi); return; }
+  // A page with no text of its own (a picture or blank page): show it and pause.
+  setPlaying(false); stopSpeech();
+  if (fi !== -1) { idx = fi; saveProgress(); }
+  if (view === 'page') renderPage(n).then(() => { $('pageScroll').scrollTop = 0; });
+  else updateUI({ scroll: 'smooth' });
+}
+
+/* ─────────── SHOWING WHERE WE ARE ─────────── */
+function setActive(i) {
+  if (activeIdx >= 0 && spans[activeIdx]) {
+    spans[activeIdx].classList.remove('on');
+    spans[activeIdx].textContent = sentences[activeIdx].text;
+  }
+  activeIdx = i;
+  if (spans[i]) spans[i].classList.add('on');
+}
+
+function markWord(i, charIndex, charLength) {
+  const t = sentences[i] && sentences[i].text;
+  if (!t || charIndex == null || charIndex < 0 || charIndex >= t.length) return;
+  let len = charLength;
+  if (!len) { const m = t.slice(charIndex).match(/^\S+/); len = m ? m[0].length : 1; }
+  const parts = [t.slice(0, charIndex), t.slice(charIndex, charIndex + len), t.slice(charIndex + len)];
+  if (activeIdx === i && spans[i]) fillMarked(spans[i], parts, false);
+  if (handsOpen && i === idx) fillMarked($('handsText'), parts, true);
+}
+
+function fillMarked(el, [before, word, after], dimDone) {
+  el.textContent = '';
+  if (before) {
+    if (dimDone) { const d = document.createElement('span'); d.className = 'done'; d.textContent = before; el.appendChild(d); }
+    else el.appendChild(document.createTextNode(before));
+  }
+  const m = document.createElement('mark'); m.textContent = word;
+  el.append(m, after);
+}
+
+function timeLeftText(fromIdx) {
+  if (!sentences.length) return '';
+  const words = totalWords - wordsBefore[fromIdx];
+  const min = words / (165 * settings.rate);
+  if (min < 1) return 'Less than a minute left';
+  if (min < 60) return Math.round(min) + ' min left';
+  const h = Math.floor(min / 60), m = Math.round(min % 60);
+  return h + ' h ' + m + ' min left';
+}
+
+function updateProgress(i) {
+  const pct = sentences.length > 1 ? (i / (sentences.length - 1)) * 100 : (sentences.length ? 100 : 0);
+  const sc = $('scrubber');
+  sc.value = i; sc.style.setProperty('--pct', pct.toFixed(1) + '%');
+  $('progPct').textContent = Math.round(pct) + '%';
+  $('timeLeft').textContent = timeLeftText(i);
+  if (handsOpen) { $('handsFill').style.width = pct.toFixed(1) + '%'; $('handsTime').textContent = timeLeftText(i); }
+}
+
+function updateUI(opt = {}) {
+  if (!sentences.length) { updateProgress(0); if (handsOpen) renderHands(); return; }
+  const s = sentences[idx];
+  setActive(idx);
+  if (handsOpen) renderHands();
+  updateProgress(idx);
+  const behavior = opt.scroll === 'instant' || reduceMotion() ? 'auto' : 'smooth';
+  if (view === 'text') {
+    if (opt.scroll && !followPaused && settings.follow) scrollToActive(behavior);
+  } else if (view === 'page' && pdfDoc) {
+    const changed = s.page !== currentPage;
+    (changed ? renderPage(s.page) : renderChain).then(() => {
+      if (sentences[idx] !== s) return;
+      if (changed && (!settings.follow || followPaused)) $('pageScroll').scrollTop = 0;
+      if (opt.scroll && !followPaused && settings.follow) scrollPageToSentence(s, behavior);
+    });
+  }
+}
+
+function scrollToActive(behavior) {
+  const span = spans[activeIdx];
+  if (!span) return;
+  const tv = $('textView');
+  programmaticScrollUntil = Date.now() + 800;
+  tv.scrollTo({ top: Math.max(0, span.offsetTop - tv.clientHeight * 0.28), behavior });
+  $('followBtn').hidden = true;
+}
+
+const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* When you scroll away yourself, stop following until you ask for it again. */
+function userScrolled() {
+  if (Date.now() < programmaticScrollUntil || !sentences.length || !settings.follow) return;
+  followPaused = true;
+  $('followBtn').hidden = false;
+}
+['touchmove', 'wheel'].forEach(ev => {
+  $('textView').addEventListener(ev, userScrolled, { passive: true });
+  $('pageScroll').addEventListener(ev, userScrolled, { passive: true });
+});
+$('followBtn').addEventListener('click', () => {
+  followPaused = false; $('followBtn').hidden = true;
+  updateUI({ scroll: 'smooth' });
+});
+
+$('textView').addEventListener('click', e => {
+  const span = e.target.closest('.s');
+  if (!span || (window.getSelection && String(window.getSelection()).length)) return;
+  goToSentence(parseInt(span.dataset.i), true);
+});
+
 /* ─────────── VOICES ─────────── */
-function langRank(v) {
-  if (v.lang.toLowerCase().startsWith('en')) return 0;
-  if (v.lang.toLowerCase().startsWith('fa')) return 1;
-  return 2;
+function voices() { return synth ? synth.getVoices() : []; }
+function langRank(v) { const l = v.lang.toLowerCase(); return l.startsWith('en') ? 0 : l.startsWith('fa') ? 1 : 2; }
+
+function currentVoice() {
+  const vs = voices();
+  if (!vs.length) return null;
+  if (doc && doc.lang === 'fa') {
+    return vs.find(v => v.voiceURI === settings.voiceFa) || vs.find(v => /^fa/i.test(v.lang)) || null;
+  }
+  return vs.find(v => v.voiceURI === settings.voice)
+    || vs.find(v => v.default && /^en/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || vs[0];
 }
 
 function loadVoices() {
-  const voices = speechSynthesis.getVoices().slice()
-    .sort((a, b) => langRank(a) - langRank(b) || a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name));
+  const vs = voices().slice().sort((a, b) => langRank(a) - langRank(b) || a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name));
   const sel = $('voiceSelect');
-  sel.innerHTML = '';
-  if (!voices.length) {
-    sel.innerHTML = '<option value="">Default voice</option>';
-    return;
-  }
-  voices.forEach(v => {
-    const opt = document.createElement('option');
-    opt.value = v.voiceURI;
-    opt.textContent = v.name + ' · ' + v.lang;
-    sel.appendChild(opt);
+  sel.textContent = '';
+  if (!vs.length) { sel.innerHTML = '<option value="">Device default</option>'; }
+  vs.forEach(v => {
+    const o = document.createElement('option');
+    o.value = v.voiceURI; o.textContent = v.name + ' (' + v.lang + ')';
+    sel.appendChild(o);
   });
-  const pick = voices.find(v => v.voiceURI === settings.voice)
-    || voices.find(v => v.default && langRank(v) === 0)
-    || voices[0];
-  sel.value = pick.voiceURI;
+  updateVoiceUI();
 }
-speechSynthesis.onvoiceschanged = loadVoices;
-
-function selectedVoice() {
-  const uri = $('voiceSelect').value;
-  return speechSynthesis.getVoices().find(v => v.voiceURI === uri) || null;
+function updateVoiceUI() {
+  const v = currentVoice();
+  if (v) $('voiceSelect').value = v.voiceURI;
+  $('voiceName').textContent = v ? v.name.replace(/\s*\(.*\)$/, '') : 'Voice';
 }
+if (synth) synth.onvoiceschanged = loadVoices;
 
 $('voiceSelect').addEventListener('change', e => {
-  settings.voice = e.target.value; saveSettings();
+  const v = voices().find(x => x.voiceURI === e.target.value);
+  if (!v) return;
+  if (/^fa/i.test(v.lang)) settings.voiceFa = v.voiceURI; else settings.voice = v.voiceURI;
+  saveSettings(); updateVoiceUI();
   if (isPlaying) speakCurrent();
+});
+
+$('testVoiceBtn').addEventListener('click', () => {
+  const v = voices().find(x => x.voiceURI === $('voiceSelect').value);
+  if (!synth) return;
+  setPlaying(false); stopSpeech();
+  const u = new SpeechSynthesisUtterance(v && /^fa/i.test(v.lang) ? 'سلام. این صدای من است.' : 'Hello. This is how I sound.');
+  if (v) { u.voice = v; u.lang = v.lang; }
+  u.rate = settings.rate;
+  currentUtt = u; synth.speak(u);
 });
 
 /* ─────────── PLAYBACK ─────────── */
 function setPlaying(on) {
   isPlaying = on;
-  const icon = on ? '⏸' : '▶';
-  $('playBtn').textContent = icon;
-  $('drivePbtn').textContent = icon;
+  $('playIcon').setAttribute('href', on ? '#i-pause' : '#i-play');
+  $('playBtn').setAttribute('aria-label', on ? 'Pause' : 'Play');
+  $('handsState').textContent = on ? 'Reading' : 'Paused';
+  keepAwake(on || handsOpen);
+  if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = on ? 'playing' : 'paused'; } catch (e) {} }
 }
 
 /* Stop speech and make every pending callback from it stale */
 function stopSpeech() {
   speakGen++;
   clearTimeout(readingTimeout); readingTimeout = null;
-  try { speechSynthesis.cancel(); } catch (e) {}
+  try { if (synth) synth.cancel(); } catch (e) {}
 }
 
 function togglePlay() {
   if (!sentences.length) return;
+  if (!synth) { toast('This browser can’t read aloud.'); return; }
   if (isPlaying) { setPlaying(false); stopSpeech(); }
   else { setPlaying(true); speakCurrent(); }
 }
 
 function speakCurrent() {
   stopSpeech();
-  if (!sentences.length) { setPlaying(false); return; }
-  const gen = speakGen;
-  updateUI(true);
-  const utt = new SpeechSynthesisUtterance(sentences[idx].text);
+  if (!sentences.length || !synth) { setPlaying(false); return; }
+  const gen = speakGen, i = idx;
+  updateUI({ scroll: 'smooth' });
+  const utt = new SpeechSynthesisUtterance(sentences[i].text);
   utt.rate = settings.rate;
-  const v = selectedVoice();
-  if (v) { utt.voice = v; utt.lang = v.lang; }
+  const v = currentVoice();
+  if (v) { utt.voice = v; utt.lang = v.lang; } else if (doc && doc.lang === 'fa') utt.lang = 'fa-IR';
   let finished = false;
   const next = () => {
     if (finished || gen !== speakGen || !isPlaying) return;
     finished = true;
-    if (idx >= sentences.length - 1) { setPlaying(false); saveBook(); return; }
-    idx++; saveBook();
+    if (idx >= sentences.length - 1) { setPlaying(false); setActive(idx); saveProgress(); return; }
+    idx++; saveProgress();
     readingTimeout = setTimeout(() => { if (gen === speakGen && isPlaying) speakCurrent(); }, settings.pauseMs);
   };
   utt.onend = next;
@@ -947,256 +1127,347 @@ function speakCurrent() {
     console.warn('Speech error:', e.error);
     next();
   };
+  utt.onboundary = e => {
+    if (gen !== speakGen || (e.name && e.name !== 'word')) return;
+    markWord(i, e.charIndex, e.charLength);
+  };
   currentUtt = utt;
-  if (speechSynthesis.paused) speechSynthesis.resume();
-  speechSynthesis.speak(utt);
+  if (synth.paused) synth.resume();
+  synth.speak(utt);
 }
 
-/* Move to sentence i; keeps playing from there if audio was on */
-function goToSentence(i) {
+/* Move to sentence i. Keeps playing if it was; starts playing if play is true. */
+function goToSentence(i, play) {
   if (!sentences.length) return;
   idx = Math.max(0, Math.min(sentences.length - 1, i));
-  saveBook();
+  followPaused = false; $('followBtn').hidden = true;
+  saveProgress();
+  if (play && !isPlaying && synth) setPlaying(true);
   if (isPlaying) speakCurrent();
-  else { stopSpeech(); updateUI(true); }
+  else { stopSpeech(); updateUI({ scroll: 'smooth' }); }
+}
+function skip(n) { goToSentence(idx + n); }
+
+const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2];
+const fmtRate = r => (Math.round(r * 100) / 100).toString() + '×';
+function setRate(r, restart = true) {
+  settings.rate = Math.round(r * 100) / 100; saveSettings();
+  $('speedBtn').textContent = fmtRate(settings.rate);
+  $('speedBtn').setAttribute('aria-label', 'Reading speed ' + fmtRate(settings.rate) + '. Tap to change.');
+  $('rateSlider').value = settings.rate; $('rateOut').textContent = fmtRate(settings.rate);
+  if (sentences.length) updateProgress(idx);
+  if (restart && isPlaying) speakCurrent();
 }
 
-function skipSentence(n) { goToSentence(idx + n); }
-
-function changeSpeed(v) {
-  settings.rate = parseFloat(v); saveSettings();
-  if (isPlaying) speakCurrent();
+/* Keep the screen on while reading or in hands-free mode */
+let wakeLock = null;
+async function keepAwake(on) {
+  try {
+    if (on && !wakeLock && 'wakeLock' in navigator && document.visibilityState === 'visible') {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } else if (!on && wakeLock) {
+      const w = wakeLock; wakeLock = null; await w.release();
+    }
+  } catch (e) { /* not allowed here; ignore */ }
 }
-
-/* ─────────── UI SYNC ─────────── */
-function updateUI(scroll) {
-  if (!sentences.length) return;
-  const s = sentences[idx];
-
-  const k = $('karaokeText');
-  k.textContent = '';
-  const span = document.createElement('span');
-  span.className = 'highlight'; span.textContent = s.text;
-  k.appendChild(span);
-  if (driveOpen) $('driveText').textContent = s.text;
-
-  const scrubber = $('scrubber');
-  scrubber.value = idx;
-  updateScrubberFill();
-  $('sentPos').textContent = idx + 1;
-  $('sentTot').textContent = sentences.length;
-
-  const pageChanged = s.page !== currentPage;
-  const rendered = pageChanged ? renderPage(s.page) : renderChain;
-  rendered.then(() => {
-    if (sentences[idx] !== s) return;           // moved on meanwhile
-    if (pageChanged && !settings.autoScroll) $('viewerWrap').scrollTop = 0;
-    if (scroll) scrollToSentence(s);
-  });
-}
-
-function updateScrubberFill() {
-  const s = $('scrubber');
-  const pct = (s.max > 0 ? (s.value / s.max) * 100 : 0).toFixed(1) + '%';
-  s.style.setProperty('--pct', pct);
-}
-
-// While dragging: just show where you are. On release: go there.
-$('scrubber').addEventListener('input', function () {
-  const i = parseInt(this.value);
-  updateScrubberFill();
-  if (sentences[i]) {
-    $('sentPos').textContent = i + 1;
-    $('karaokeText').textContent = sentences[i].text;
-  }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && (isPlaying || handsOpen)) keepAwake(true);
+  if (document.visibilityState === 'hidden') saveProgress();
 });
-$('scrubber').addEventListener('change', function () { goToSentence(parseInt(this.value)); });
 
-/* ─────────── PAGE JUMP ─────────── */
-async function jumpToPage(n) {
-  if (!pdfDoc || !(n >= 1 && n <= pdfDoc.numPages)) return;
-  const fi = sentences.findIndex(s => s.page >= n);
-  if (fi !== -1 && sentences[fi].page === n) {
-    goToSentence(fi);
-    return renderChain;
-  }
-  // This page has no text of its own (a picture or blank page): show it,
-  // pause, and continue from the next text when play is pressed.
-  setPlaying(false); stopSpeech();
-  if (fi !== -1) { idx = fi; saveBook(); }
-  await renderPage(n);
-  $('viewerWrap').scrollTop = 0;
+if ('mediaSession' in navigator) {
+  const ms = navigator.mediaSession;
+  const handlers = {
+    play: () => { if (!isPlaying) togglePlay(); },
+    pause: () => { if (isPlaying) togglePlay(); },
+    previoustrack: () => skip(-1),
+    nexttrack: () => skip(1)
+  };
+  for (const [k, fn] of Object.entries(handlers)) { try { ms.setActionHandler(k, fn); } catch (e) {} }
 }
 
-function openJump() { $('jumpOverlay').classList.add('open'); $('jumpInput').focus(); }
-function closeJump() { $('jumpOverlay').classList.remove('open'); }
-function clampJump() {
-  if (!pdfDoc) return;
-  const el = $('jumpInput');
-  if (parseInt(el.value) > pdfDoc.numPages) el.value = pdfDoc.numPages;
+/* ─────────── HANDS-FREE ─────────── */
+function renderHands() {
+  const el = $('handsText');
+  const t = sentences.length ? sentences[idx].text : 'Nothing to read yet.';
+  el.textContent = t;
+  el.classList.toggle('mid', t.length > 110 && t.length <= 190);
+  el.classList.toggle('long', t.length > 190);
 }
-function execJump() {
-  const n = parseInt($('jumpInput').value);
-  closeJump();
-  if (!isNaN(n)) jumpToPage(n);
+function openHands() {
+  handsOpen = true;
+  $('hands').hidden = false;
+  renderHands(); updateProgress(idx);
+  const tick = () => { /* refresh time left once a minute is enough */ updateProgress(idx); };
+  handsClock = setInterval(tick, 30000);
+  keepAwake(true);
+  $('handsExit').focus();
 }
+function closeHands() {
+  handsOpen = false;
+  $('hands').hidden = true;
+  clearInterval(handsClock);
+  keepAwake(isPlaying);
+  $('handsBtn').focus();
+}
+(() => {
+  const el = $('hands');
+  let sx = 0, sy = 0, down = false;
+  el.addEventListener('pointerdown', e => {
+    if (e.target.closest('#handsExit')) return;
+    down = true; sx = e.clientX; sy = e.clientY;
+  });
+  el.addEventListener('pointerup', e => {
+    if (!down) return;
+    down = false;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) skip(dx < 0 ? 1 : -1);
+    else if (Math.abs(dx) < 15 && Math.abs(dy) < 15) togglePlay();
+  });
+  el.addEventListener('pointercancel', () => { down = false; });
+})();
 
-/* ─────────── BOOKMARKS ─────────── */
+/* ─────────── BOOKMARKS & CONTENTS ─────────── */
 function addBookmark() {
   if (!sentences.length) return;
+  if (bookmarks.some(b => b.sentIdx === idx)) { toast('This spot is already bookmarked.'); return; }
   const s = sentences[idx];
-  const words = s.text.split(/\s+/).slice(0, 6).join(' ');
-  bookmarks.push({ sentIdx: idx, page: s.page, label: words + (s.text.split(/\s+/).length > 6 ? '…' : '') });
-  saveBook();
-  renderBookmarks();
-  const btn = $('bmBtn');
-  btn.textContent = '✅'; setTimeout(() => btn.textContent = '🔖', 1000);
+  const w = s.text.split(' ');
+  bookmarks.push({ sentIdx: idx, page: s.page, label: w.slice(0, 7).join(' ') + (w.length > 7 ? '…' : '') });
+  bookmarks.sort((a, b) => a.sentIdx - b.sentIdx);
+  saveProgress();
+  toast('Bookmarked');
 }
 
-function renderBookmarks() {
-  const body = $('bkBody');
-  const empty = $('bkEmpty');
-  body.innerHTML = '';
-  if (!bookmarks.length) { body.appendChild(empty); return; }
-  bookmarks.forEach((bm, i) => {
-    const div = document.createElement('div');
-    div.className = 'bookmark-item';
-    const pg = document.createElement('span');
-    pg.className = 'bm-page'; pg.textContent = 'P' + bm.page;
-    const label = document.createElement('span');
-    label.style.flex = '1'; label.textContent = bm.label;
-    div.append(pg, label);
-    div.onclick = () => { goToSentence(bm.sentIdx); closePanels(); };
+function listRow(label, sub, onOpen, onDelete) {
+  const li = document.createElement('li');
+  const main = document.createElement('button');
+  main.className = 'main';
+  const a = document.createElement('span'); a.textContent = label; a.dir = 'auto';
+  main.appendChild(a);
+  if (sub) { const b = document.createElement('span'); b.className = 'pg'; b.textContent = sub; main.appendChild(b); }
+  main.addEventListener('click', onOpen);
+  li.appendChild(main);
+  if (onDelete) {
     const del = document.createElement('button');
-    del.className = 'bm-del'; del.textContent = '✕';
-    del.onclick = e => { e.stopPropagation(); bookmarks.splice(i, 1); saveBook(); renderBookmarks(); };
-    div.appendChild(del);
-    body.appendChild(div);
+    del.className = 'icon-btn'; del.setAttribute('aria-label', 'Delete bookmark');
+    del.innerHTML = '<svg class="ic"><use href="#i-trash"/></svg>';
+    del.addEventListener('click', onDelete);
+    li.appendChild(del);
+  }
+  return li;
+}
+
+function renderContents(tab) {
+  const hasOutline = doc && doc.outline && doc.outline.length > 0;
+  if (!hasOutline) tab = 'bookmarks';
+  $('contentsTabs').hidden = !hasOutline;
+  $('contentsTitle').textContent = hasOutline ? 'Contents' : 'Bookmarks';
+  document.querySelectorAll('#contentsTabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === tab)));
+  $('outlineList').hidden = tab !== 'outline';
+  $('bookmarkList').hidden = tab !== 'bookmarks';
+
+  const ol = $('outlineList'); ol.textContent = '';
+  if (hasOutline) doc.outline.forEach(o => {
+    const row = listRow(o.title, o.page ? 'p. ' + o.page : '', () => { closeSheets(); if (o.page) jumpToPage(o.page); });
+    row.firstChild.style.paddingLeft = (o.depth * 16) + 'px';
+    ol.appendChild(row);
+  });
+
+  const bl = $('bookmarkList'); bl.textContent = '';
+  if (!bookmarks.length) {
+    const li = document.createElement('li');
+    li.className = 'list-empty'; li.textContent = 'No bookmarks yet. Tap Bookmark while listening to save a spot.';
+    bl.appendChild(li);
+  }
+  bookmarks.forEach((b, i) => {
+    const sub = b.page != null ? 'p. ' + b.page : Math.round((b.sentIdx / Math.max(1, sentences.length - 1)) * 100) + '%';
+    bl.appendChild(listRow(b.label, sub,
+      () => { closeSheets(); goToSentence(b.sentIdx); },
+      () => { bookmarks.splice(i, 1); saveProgress(); renderContents('bookmarks'); }));
   });
 }
+document.querySelectorAll('#contentsTabs button').forEach(b => b.addEventListener('click', () => renderContents(b.dataset.tab)));
 
-/* ─────────── PANELS ─────────── */
-function openPanel(name) {
-  closePanels();
-  const map = { toc: 'tocPanel', bookmarks: 'bkPanel', settings: 'settingsPanel' };
-  $(map[name]).classList.add('open');
-  $('overlay').classList.add('open');
-  if (name === 'bookmarks') renderBookmarks();
+/* ─────────── SHEETS ─────────── */
+let sheetReturnFocus = null;
+function openSheet(name) {
+  closeSheets();
+  if (name === 'contents') { if (!doc) return; renderContents('outline'); }
+  sheetReturnFocus = document.activeElement;
+  $('backdrop').hidden = false;
+  const sheet = $(name + 'Sheet');
+  sheet.hidden = false;
+  const first = sheet.querySelector('[data-close]');
+  if (first) first.focus();
 }
-function closePanels() {
-  document.querySelectorAll('.panel').forEach(p => p.classList.remove('open'));
-  $('overlay').classList.remove('open');
+function closeSheets() {
+  let wasOpen = false;
+  document.querySelectorAll('.sheet').forEach(s => { if (!s.hidden) wasOpen = true; s.hidden = true; });
+  $('backdrop').hidden = true;
+  if (wasOpen && sheetReturnFocus && sheetReturnFocus.focus) sheetReturnFocus.focus();
+  return wasOpen;
 }
-
-/* ─────────── KARAOKE TOGGLE ─────────── */
-function toggleKaraoke() { setKaraoke(!settings.karaoke); }
-function setKaraoke(on) {
-  settings.karaoke = on; saveSettings();
-  $('karaokeBox').classList.toggle('hidden', !on);
-  $('karaokeTgl').classList.toggle('on', on);
-}
-
-/* ─────────── DRIVE MODE ─────────── */
-function toggleDrive() {
-  driveOpen = !driveOpen;
-  $('driveMode').style.display = driveOpen ? 'flex' : 'none';
-  if (driveOpen) {
-    const tick = () => { $('driveTime').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); };
-    tick();
-    driveClockInterval = setInterval(tick, 1000);
-    if (sentences.length) updateUI(false);
-  } else {
-    clearInterval(driveClockInterval);
-  }
-}
+document.querySelectorAll('[data-sheet]').forEach(b => b.addEventListener('click', () => openSheet(b.dataset.sheet)));
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeSheets));
+$('backdrop').addEventListener('click', closeSheets);
 
 /* ─────────── SETTINGS ─────────── */
 function setTheme(t) {
   settings.theme = t; saveSettings();
-  document.body.className = (t === 'dark') ? '' : t;
-  document.querySelectorAll('[data-theme]').forEach(c => c.classList.toggle('active', c.dataset.theme === t));
+  if (t === 'auto') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', t);
+  document.querySelectorAll('[data-theme-btn]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeBtn === t)));
+}
+function setTextSize(px) {
+  settings.textSize = px; saveSettings();
+  document.documentElement.style.setProperty('--text-size', px + 'px');
+  $('sizeSlider').value = px; $('sizeOut').textContent = px;
+}
+function setPause(ms) {
+  settings.pauseMs = ms; saveSettings();
+  $('pauseSlider').value = ms; $('pauseOut').textContent = (ms / 1000).toFixed(2).replace(/0$/, '') + ' s';
+}
+function setFollow(on) {
+  settings.follow = on; saveSettings();
+  $('followToggle').checked = on;
+  if (on) { followPaused = false; if (doc) updateUI({ scroll: 'smooth' }); }
+  else $('followBtn').hidden = true;
+}
+$('rateSlider').addEventListener('input', e => setRate(parseFloat(e.target.value), false));
+$('rateSlider').addEventListener('change', e => setRate(parseFloat(e.target.value)));
+$('pauseSlider').addEventListener('input', e => setPause(parseInt(e.target.value)));
+$('sizeSlider').addEventListener('input', e => setTextSize(parseInt(e.target.value)));
+$('followToggle').addEventListener('change', e => setFollow(e.target.checked));
+document.querySelectorAll('[data-theme-btn]').forEach(b => b.addEventListener('click', () => setTheme(b.dataset.themeBtn)));
+
+/* ─────────── HOME ─────────── */
+const KIND_LABEL = { pdf: 'PDF', docx: 'Word', txt: 'Text file', text: 'Pasted text' };
+function renderHome() {
+  const list = library();
+  $('recentSec').hidden = !list.length;
+  const ul = $('recentList');
+  ul.textContent = '';
+  list.forEach(m => {
+    const p = store.get('progress:' + m.id, null);
+    const i = p ? p.idx : 0;
+    const pct = m.count ? Math.round((i / m.count) * 100) : 0;
+    const li = document.createElement('li');
+    const open = document.createElement('button');
+    open.className = 'recent-open';
+    const title = document.createElement('span');
+    title.className = 'recent-title'; title.textContent = m.title; title.dir = 'auto';
+    const meta = document.createElement('span');
+    meta.className = 'recent-meta';
+    const k = document.createElement('span'); k.textContent = KIND_LABEL[m.kind] || 'Text';
+    const pr = document.createElement('span'); pr.textContent = i > 0 ? pct + '% listened' : 'Not started';
+    meta.append(k, pr);
+    const bar = document.createElement('span');
+    bar.className = 'recent-bar';
+    bar.innerHTML = '<i style="width:' + pct + '%"></i>';
+    open.append(title, meta, bar);
+    open.addEventListener('click', () => openRecent(m.id));
+    const del = document.createElement('button');
+    del.className = 'icon-btn recent-del';
+    del.setAttribute('aria-label', 'Remove ' + m.title);
+    del.innerHTML = '<svg class="ic"><use href="#i-trash"/></svg>';
+    del.addEventListener('click', () => { forget(m.id); renderHome(); });
+    li.append(open, del);
+    ul.appendChild(li);
+  });
 }
 
-function changeZoom(v) {
-  settings.zoom = parseFloat(v); saveSettings();
-  $('zoomVal').textContent = settings.zoom.toFixed(1) + '×';
-  renderPage(currentPage).then(() => { if (sentences.length) scrollToSentence(sentences[idx]); });
-}
+$('listenBtn').addEventListener('click', async () => {
+  if (await openText($('pasteBox').value, { autoplay: true })) $('pasteBox').value = '';
+});
+$('pasteBtn').addEventListener('click', async () => {
+  try {
+    const t = await navigator.clipboard.readText();
+    if (!t) { toast('The clipboard is empty.'); return; }
+    $('pasteBox').value = t;
+    showHomeError('');
+  } catch (e) {
+    $('pasteBox').focus();
+    toast('Long-press in the box and choose Paste.');
+  }
+});
+$('openFileBtn').addEventListener('click', () => $('fileInput').click());
+$('fileInput').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) openFile(f); });
+(() => {
+  const home = $('home');
+  home.addEventListener('dragover', e => { e.preventDefault(); home.classList.add('drag'); });
+  home.addEventListener('dragleave', e => { if (e.target === home || !home.contains(e.relatedTarget)) home.classList.remove('drag'); });
+  home.addEventListener('drop', e => {
+    e.preventDefault(); home.classList.remove('drag');
+    const f = e.dataTransfer.files[0];
+    if (f) openFile(f);
+    else { const t = e.dataTransfer.getData('text/plain'); if (t) $('pasteBox').value = t; }
+  });
+})();
 
-function changeFontSize(v) {
-  settings.font = parseFloat(v); saveSettings();
-  $('karaokeText').style.fontSize = settings.font.toFixed(2) + 'rem';
-  $('fontVal').textContent = settings.font.toFixed(2) + 'rem';
-}
+/* ─────────── READER CONTROLS ─────────── */
+$('homeBtn').addEventListener('click', goHome);
+$('playBtn').addEventListener('click', togglePlay);
+$('prevBtn').addEventListener('click', () => skip(-1));
+$('nextBtn').addEventListener('click', () => skip(1));
+$('speedBtn').addEventListener('click', () => setRate(SPEEDS.find(s => s > settings.rate + 0.001) || SPEEDS[0]));
+$('handsBtn').addEventListener('click', openHands);
+$('handsExit').addEventListener('click', closeHands);
+$('bookmarkBtn').addEventListener('click', addBookmark);
+$('prevPageBtn').addEventListener('click', () => jumpToPage(currentPage - 1));
+$('nextPageBtn').addEventListener('click', () => jumpToPage(currentPage + 1));
+document.querySelectorAll('#viewSwitch button').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
 
-function setAutoScroll(v) {
-  settings.autoScroll = v; saveSettings();
-  $('autoscrollOn').classList.toggle('active', v);
-  $('autoscrollOff').classList.toggle('active', !v);
-  if (v && sentences.length) scrollToSentence(sentences[idx]);
-}
+// While dragging the bar: show where you would land. On release: go there.
+$('scrubber').addEventListener('input', e => {
+  const i = parseInt(e.target.value);
+  updateProgress(i);
+  if (spans[i]) { followPaused = false; setActive(i); scrollToActive('auto'); }
+});
+$('scrubber').addEventListener('change', e => goToSentence(parseInt(e.target.value)));
 
-function changePause(v) {
-  settings.pauseMs = parseInt(v); saveSettings();
-  $('pauseVal').textContent = v + 'ms';
-}
-
-/* Put the saved settings on screen */
-function applySettings() {
-  setTheme(settings.theme);
-  const speedOpt = [...$('speedSelect').options].find(o => parseFloat(o.value) === settings.rate);
-  if (!speedOpt) settings.rate = 1.0;
-  $('speedSelect').value = speedOpt ? speedOpt.value : '1.0';
-  $('zoomSlider').value = settings.zoom; $('zoomVal').textContent = settings.zoom.toFixed(1) + '×';
-  $('fontSlider').value = settings.font; changeFontSize(settings.font);
-  $('pauseSlider').value = settings.pauseMs; $('pauseVal').textContent = settings.pauseMs + 'ms';
-  setAutoScroll(settings.autoScroll);
-  setKaraoke(settings.karaoke);
-}
-
-/* ─────────── RESET ─────────── */
-function resetApp() {
-  saveBook();
-  setPlaying(false); stopSpeech();
-  if (driveOpen) toggleDrive();
-  if (pdfDoc) pdfDoc.destroy();
-  pdfDoc = null; sentences = []; idx = 0; bookmarks = []; bookKey = null;
-  currentPage = 1; shownPage = 0; shownZoom = 0; shownViewport = null; renderWanted = null;
-  $('tocBody').innerHTML = TOC_EMPTY;
-  $('karaokeText').textContent = 'Load a book to start reading.';
-  $('sentPos').textContent = '0'; $('sentTot').textContent = '0';
-  $('scrubber').max = 0; $('scrubber').value = 0; updateScrubberFill();
-  hide('app'); show('uploadScreen');
-  $('fileInput').value = '';
-  closePanels();
-}
-
-/* ─────────── KEYBOARD (desktop) ─────────── */
-document.addEventListener('keydown', e => {
-  if ($('app').style.display !== 'flex') return;
-  if ($('jumpOverlay').classList.contains('open')) return;
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
-  const t = e.target;
-  const tag = t && t.tagName;
-  if (tag === 'SELECT' || tag === 'TEXTAREA' || (t && t.isContentEditable)) return;
-  if (tag === 'INPUT' && t.type !== 'range') return;
-  if (tag === 'INPUT' && e.code !== 'Space') return;   // let the slider handle its own arrow keys
-  if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
-  else if (e.code === 'ArrowRight') skipSentence(1);
-  else if (e.code === 'ArrowLeft') skipSentence(-1);
-  else if (e.code === 'KeyB') addBookmark();
-  else if (e.code === 'Escape') closePanels();
+let resizeTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => { if (view === 'page' && pdfDoc) { shownKey = null; renderPage(currentPage); } }, 200);
 });
 
-/* ─────────── JUMP DIALOG ENTER ─────────── */
-$('jumpInput').addEventListener('keydown', e => { if (e.key === 'Enter') execJump(); });
+/* ─────────── KEYBOARD ─────────── */
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if (closeSheets()) return; if (handsOpen) { closeHands(); return; } }
+  if ($('reader').hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!$('backdrop').hidden) return;
+  const t = e.target, tag = t && t.tagName;
+  if (tag === 'SELECT' || tag === 'TEXTAREA' || (t && t.isContentEditable)) return;
+  if (tag === 'INPUT' && t.type !== 'range') return;
+  if (tag === 'INPUT' && e.code !== 'Space') return;    // the slider handles its own arrow keys
+  if (tag === 'BUTTON' && (e.code === 'Space' || e.code === 'Enter') && !handsOpen) return;
+  if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+  else if (e.code === 'ArrowRight') skip(1);
+  else if (e.code === 'ArrowLeft') skip(-1);
+  else if (e.code === 'KeyB') addBookmark();
+  else if (e.code === 'KeyH') { handsOpen ? closeHands() : openHands(); }
+});
 
-/* ─────────── HELPERS ─────────── */
-function show(id) { $(id).style.display = 'flex'; }
-function hide(id) { $(id).style.display = 'none'; }
+/* ─────────── TOAST ─────────── */
+let toastTimer = null;
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg; el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
+}
 
-applySettings();
+/* ─────────── START ─────────── */
+setTheme(settings.theme);
+setTextSize(settings.textSize);
+setPause(settings.pauseMs);
+setRate(settings.rate, false);
+setFollow(settings.follow);
 loadVoices();
+renderHome();
+if (!synth) showHomeError('This browser can’t read aloud. Try Safari, Chrome or Edge.');
 </script>
 </body>
-</html>
+</html>
