@@ -2,7 +2,7 @@
 
 A read-aloud tool: paste any text or open a book, and it reads it to you while highlighting each word. Made for listening on the phone, in the car or while your hands are busy. It runs entirely in the browser: no account, no server, no API keys.
 
-**Open it:** https://nimageran.github.io/my-reading-assistant/
+**Open it:** https://nimageran.github.io/avaa/
 
 ## What it does
 - **Paste any text** and tap Listen, or **open a file**: PDF, Word (.docx) or text
