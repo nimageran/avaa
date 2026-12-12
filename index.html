@@ -3,8 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#F2F4F6" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0F1B26" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F2F4F6" id="themeColor">
 <title>Read aloud</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,6 +17,8 @@
   --read: 'Literata', Georgia, 'Vazirmatn', serif;
   --ui: 'Atkinson Hyperlegible', system-ui, -apple-system, 'Segoe UI', 'Vazirmatn', sans-serif;
   --text-size: 20px;
+  --glow: 0 0 0 transparent; --glow-text: none;
+  --hands-bg: #0C1620; --hands-ink: #EDF2F6; --hands-dim: #74889A; --hands-muted: #93A5B4; --hands-mark-ink: #0C1620;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
@@ -25,10 +26,36 @@
   --marker-soft: rgba(255, 212, 59, 0.2); --danger: #FF8A7E; --focus: #FFD43B; color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root:not([data-theme]) {
     --paper: #0F1B26; --surface: #162533; --sunk: #1F3141; --ink: #E8EEF3; --muted: #92A3B1; --line: #27394A;
     --marker-soft: rgba(255, 212, 59, 0.2); --danger: #FF8A7E; --focus: #FFD43B; color-scheme: dark;
   }
+}
+
+/* ── Neon themes: dark base, one glowing accent ── */
+:root[data-theme="synthwave"] {
+  --paper: #160B26; --surface: #33205A; --sunk: #42296F; --ink: #F5EDFF; --muted: #BBA8DA; --line: #4A3278;
+  --marker: #FF2FD1; --marker-edge: #C21C9E; --marker-soft: rgba(255, 47, 209, 0.24); --on-marker: #160B26;
+  --danger: #FF8FA3; --focus: #FF2FD1;
+  --glow: 0 0 18px rgba(255, 47, 209, 0.55); --glow-text: 0 0 22px rgba(255, 47, 209, 0.45);
+  --hands-bg: #10071D; --hands-ink: #F5EDFF; --hands-dim: #8C76B0; --hands-muted: #BBA8DA; --hands-mark-ink: #160B26;
+  color-scheme: dark;
+}
+:root[data-theme="circuit"] {
+  --paper: #08140F; --surface: #183A2B; --sunk: #22503B; --ink: #E9F7EE; --muted: #9CBDAB; --line: #2A5A44;
+  --marker: #C6FF1A; --marker-edge: #8FC000; --marker-soft: rgba(198, 255, 26, 0.2); --on-marker: #08140F;
+  --danger: #FF8A7E; --focus: #C6FF1A;
+  --glow: 0 0 18px rgba(198, 255, 26, 0.45); --glow-text: 0 0 22px rgba(198, 255, 26, 0.35);
+  --hands-bg: #050E0A; --hands-ink: #E9F7EE; --hands-dim: #6E8F7E; --hands-muted: #9CBDAB; --hands-mark-ink: #08140F;
+  color-scheme: dark;
+}
+:root[data-theme="arcade"] {
+  --paper: #061226; --surface: #133561; --sunk: #1B4579; --ink: #E6F4FF; --muted: #9DBBD6; --line: #24508A;
+  --marker: #19E6FF; --marker-edge: #00A9C2; --marker-soft: rgba(25, 230, 255, 0.2); --on-marker: #061226;
+  --danger: #FF8A7E; --focus: #19E6FF;
+  --glow: 0 0 18px rgba(25, 230, 255, 0.5); --glow-text: 0 0 22px rgba(25, 230, 255, 0.4);
+  --hands-bg: #040C1A; --hands-ink: #E6F4FF; --hands-dim: #6D8BA8; --hands-muted: #9DBBD6; --hands-mark-ink: #061226;
+  color-scheme: dark;
 }
 
 /* ── Base ── */
@@ -51,7 +78,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   min-height: 52px; padding: 0 22px; border-radius: 999px; font-weight: 700; font-size: 1.05rem;
 }
-.btn-primary { background: var(--marker); color: var(--on-marker); box-shadow: inset 0 -2px 0 var(--marker-edge); }
+.btn-primary { background: var(--marker); color: var(--on-marker); box-shadow: inset 0 -2px 0 var(--marker-edge), var(--glow); }
 .btn-quiet { background: var(--sunk); }
 .icon-btn { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 14px; flex: none; }
 .icon-btn:hover { background: var(--sunk); }
@@ -66,7 +93,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .home-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .home h1 {
   font-family: var(--read); font-weight: 600; font-size: clamp(1.75rem, 6.5vw, 2.3rem);
-  line-height: 1.15; letter-spacing: -0.01em; max-width: 15ch; padding-top: 6px;
+  line-height: 1.15; letter-spacing: -0.01em; max-width: 15ch; padding-top: 6px; text-shadow: var(--glow-text);
 }
 .compose { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; display: flex; flex-direction: column; }
 .compose:focus-within { border-color: var(--ink); }
@@ -91,7 +118,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .recent-title { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .recent-meta { display: flex; gap: 14px; color: var(--muted); font-size: 0.875rem; }
 .recent-bar { height: 3px; background: var(--sunk); border-radius: 2px; overflow: hidden; }
-.recent-bar i { display: block; height: 100%; background: var(--marker-edge); }
+.recent-bar i { display: block; height: 100%; background: var(--marker-edge); box-shadow: var(--glow); }
 .recent-del { color: var(--muted); }
 
 /* ── Loading ── */
@@ -128,7 +155,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .s.on { background: var(--marker-soft); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 mark {
   background: var(--marker); color: var(--on-marker); border-radius: 0.18em; padding: 0 0.06em; margin: 0 -0.06em;
-  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone; box-shadow: var(--glow);
 }
 .empty-note { font-family: var(--ui); font-size: 1rem; color: var(--muted); max-width: 30em; }
 
@@ -165,7 +192,7 @@ mark {
 .transport { display: grid; grid-template-columns: 1fr auto auto auto 1fr; align-items: center; gap: 14px; margin-top: 6px; }
 .speed { justify-self: start; min-width: 64px; height: 48px; padding: 0 12px; border-radius: 999px; background: var(--sunk); font-weight: 700; font-variant-numeric: tabular-nums; }
 .round { width: 56px; height: 56px; border-radius: 50%; background: var(--sunk); display: grid; place-items: center; }
-.play { width: 76px; height: 76px; border-radius: 50%; background: var(--marker); color: var(--on-marker); display: grid; place-items: center; box-shadow: inset 0 -3px 0 var(--marker-edge); }
+.play { width: 76px; height: 76px; border-radius: 50%; background: var(--marker); color: var(--on-marker); display: grid; place-items: center; box-shadow: inset 0 -3px 0 var(--marker-edge), var(--glow); }
 .play .ic { width: 34px; height: 34px; }
 .hands-open { justify-self: end; }
 .player-extra { display: flex; justify-content: space-between; gap: 4px; margin-top: 6px; }
@@ -179,15 +206,15 @@ mark {
 
 /* ── Hands-free ── */
 .hands {
-  position: fixed; inset: 0; z-index: 50; background: #0C1620; color: #EDF2F6;
+  position: fixed; inset: 0; z-index: 50; background: var(--hands-bg); color: var(--hands-ink);
   display: flex; flex-direction: column; user-select: none; -webkit-user-select: none; touch-action: none;
   padding: max(12px, env(safe-area-inset-top)) 22px max(22px, env(safe-area-inset-bottom));
 }
 .hands-top { display: flex; align-items: center; gap: 14px; }
 .hands-top .icon-btn:hover { background: rgba(255, 255, 255, 0.08); }
 .hands-bar { flex: 1; height: 4px; background: rgba(255, 255, 255, 0.14); border-radius: 2px; overflow: hidden; }
-.hands-bar i { display: block; height: 100%; background: var(--marker); }
-.hands-time { color: #93A5B4; font-size: 0.95rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hands-bar i { display: block; height: 100%; background: var(--marker); box-shadow: var(--glow); }
+.hands-time { color: var(--hands-muted); font-size: 0.95rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hands-body { flex: 1; display: flex; align-items: center; min-height: 0; overflow: hidden; }
 .hands-text {
   width: 100%; max-width: 20em; margin: 0 auto; font-family: var(--read);
@@ -195,10 +222,10 @@ mark {
 }
 .hands-text.mid { font-size: clamp(1.6rem, 6vw, 2.6rem); }
 .hands-text.long { font-size: clamp(1.3rem, 4.8vw, 2.1rem); }
-.hands-text .done { color: #74889A; }
-.hands-text mark { color: #0C1620; }
-.hands-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; color: #93A5B4; font-size: 0.95rem; }
-.hands-state { font-weight: 700; color: #EDF2F6; background: rgba(255, 255, 255, 0.1); padding: 8px 16px; border-radius: 999px; white-space: nowrap; }
+.hands-text .done { color: var(--hands-dim); }
+.hands-text mark { color: var(--hands-mark-ink); }
+.hands-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; color: var(--hands-muted); font-size: 0.95rem; }
+.hands-state { font-weight: 700; color: var(--hands-ink); background: rgba(255, 255, 255, 0.1); padding: 8px 16px; border-radius: 999px; white-space: nowrap; }
 
 /* ── Sheets ── */
 .backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(8, 14, 20, 0.45); }
@@ -220,6 +247,13 @@ mark {
   width: 100%; min-height: 48px; border-radius: 12px; border: 1px solid var(--line);
   background: var(--paper); color: var(--ink); padding: 0 12px; font: inherit;
 }
+.themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.themes button {
+  display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 12px;
+  border: 2px solid var(--line); font-weight: 700; font-size: 0.85rem; text-align: left;
+}
+.themes button[aria-pressed="true"] { border-color: var(--ink); }
+.swatch { display: block; height: 28px; border-radius: 6px; background: linear-gradient(to right, var(--a) 0 60%, var(--b) 60% 90%, var(--c) 90%); }
 .slider { width: 100%; accent-color: var(--ink); height: 28px; }
 .hint { color: var(--muted); font-size: 0.875rem; margin-top: 8px; }
 .toggle {
@@ -387,12 +421,14 @@ mark {
     <input type="range" class="slider" id="sizeSlider" min="16" max="32" step="1" value="20">
   </div>
   <div class="field">
-    <div class="field-row"><span class="label" id="themeLabel">Theme</span>
-      <div class="seg" role="group" aria-labelledby="themeLabel" id="themeSeg">
-        <button data-theme-btn="auto" aria-pressed="true">Auto</button>
-        <button data-theme-btn="light" aria-pressed="false">Light</button>
-        <button data-theme-btn="dark" aria-pressed="false">Dark</button>
-      </div>
+    <span class="label" id="themeLabel">Theme</span>
+    <div class="themes" role="group" aria-labelledby="themeLabel">
+      <button data-theme-btn="auto" aria-pressed="true"><span class="swatch" style="--a:#F2F4F6;--b:#0F1B26;--c:#FFD43B"></span>Auto</button>
+      <button data-theme-btn="light" aria-pressed="false"><span class="swatch" style="--a:#F2F4F6;--b:#FFFFFF;--c:#FFD43B"></span>Light</button>
+      <button data-theme-btn="dark" aria-pressed="false"><span class="swatch" style="--a:#0F1B26;--b:#162533;--c:#FFD43B"></span>Dark</button>
+      <button data-theme-btn="synthwave" aria-pressed="false"><span class="swatch" style="--a:#160B26;--b:#33205A;--c:#FF2FD1"></span>Synthwave</button>
+      <button data-theme-btn="circuit" aria-pressed="false"><span class="swatch" style="--a:#08140F;--b:#183A2B;--c:#C6FF1A"></span>Circuit</button>
+      <button data-theme-btn="arcade" aria-pressed="false"><span class="swatch" style="--a:#061226;--b:#133561;--c:#19E6FF"></span>Arcade</button>
     </div>
   </div>
   <div class="field">
@@ -449,7 +485,8 @@ const store = {
 const settings = Object.assign({
   theme: 'auto', rate: 1, pauseMs: 250, textSize: 20, follow: true, voice: null, voiceFa: null
 }, store.get('settings', {}));
-if (!['auto', 'light', 'dark'].includes(settings.theme)) settings.theme = 'auto';
+const THEMES = ['auto', 'light', 'dark', 'synthwave', 'circuit', 'arcade'];
+if (!THEMES.includes(settings.theme)) settings.theme = 'auto';
 function saveSettings() { store.set('settings', settings); }
 
 /* Big content (sentences, PDF file) goes in IndexedDB; small things in localStorage. */
@@ -1319,7 +1356,12 @@ function setTheme(t) {
   if (t === 'auto') document.documentElement.removeAttribute('data-theme');
   else document.documentElement.setAttribute('data-theme', t);
   document.querySelectorAll('[data-theme-btn]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeBtn === t)));
+  syncThemeColor();
 }
+function syncThemeColor() {
+  $('themeColor').setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--paper').trim() || '#F2F4F6');
+}
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncThemeColor);
 function setTextSize(px) {
   settings.textSize = px; saveSettings();
   document.documentElement.style.setProperty('--text-size', px + 'px');

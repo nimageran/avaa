@@ -192,6 +192,25 @@ const fakeSpeech = () => {
   ok(await page.isHidden('#settingsSheet'), 'Escape closes settings');
   await shot('7-reader-dark');
 
+  // neon theme
+  await page.click('.player-extra [data-sheet="settings"]');
+  await page.click('[data-theme-btn="synthwave"]');
+  ok(await ev(() => document.documentElement.dataset.theme === 'synthwave' && getComputedStyle(document.documentElement).getPropertyValue('--marker').trim() === '#FF2FD1'
+    && document.getElementById('themeColor').content === '#160B26'), 'Synthwave theme applies its colors');
+  await page.waitForTimeout(400);
+  await page.locator('.themes').scrollIntoViewIfNeeded();
+  await shot('9-settings-synthwave');
+  await page.keyboard.press('Escape');
+  await ev(() => goToSentence(5, true));
+  await page.waitForTimeout(120);
+  await shot('10-reader-synthwave');
+  for (const th of ['circuit', 'arcade']) {
+    await ev(t => setTheme(t), th);
+    await page.waitForTimeout(80);
+    await shot('11-reader-' + th);
+  }
+  await ev(() => { if (isPlaying) togglePlay(); goToSentence(4); setTheme('dark'); });
+
   // ── Word file ──
   await page.click('#homeBtn');
   await page.setInputFiles('#fileInput', path.join(FIX, 'notes.docx'));

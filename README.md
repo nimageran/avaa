@@ -10,6 +10,7 @@ A PDF reader that reads books aloud, sentence by sentence, and shows the page an
 - Tap any sentence to read from there; for PDFs, switch between the text and the original pages
 - **Hands-free mode** for the car or the kitchen: one huge sentence, tap anywhere to pause, swipe to skip, and the screen stays on
 - Big controls, a one-tap speed button and time left
+- Six themes: Auto, Light, Dark, and three glowing neon themes (Synthwave, Circuit, Arcade)
 - Everything you open is kept in **Continue listening** with your place, bookmarks and settings (saved in your browser only)
 - Any voice your device has, including Persian; Persian text is read with a Persian voice automatically
 
