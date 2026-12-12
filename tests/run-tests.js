@@ -45,6 +45,20 @@ const fakeSpeech = () => {
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
     readText: async () => { if (window.__clipDenied) throw new Error('denied'); return window.__clip || ''; },
     writeText: async v => { window.__clip = v; } } });
+  // Fake natural voice (Piper/Kokoro): silent WAV, about 60 ms per word, plus the pause
+  window.__aiCalls = [];
+  window.AvaaFakeVoice = async (engine, voice, text, pauseMs) => {
+    window.__aiCalls.push({ engine, voice, text, pauseMs });
+    await new Promise(r => setTimeout(r, 15));
+    if (window.__aiFail === engine) throw new Error('offline');
+    const rate = 8000, speech = text.split(/\s+/).length * 0.06, n = Math.round(rate * (speech + pauseMs / 1000));
+    const v = new DataView(new ArrayBuffer(44 + n * 2));
+    const w = (o, s) => { for (let i = 0; i < 4; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+    v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    w(36, 'data'); v.setUint32(40, n * 2, true);
+    return { url: URL.createObjectURL(new Blob([v.buffer], { type: 'audio/wav' })), speech };
+  };
 };
 
 (async () => {
@@ -65,6 +79,7 @@ const fakeSpeech = () => {
     return r.fulfill({ path: READER, contentType: 'text/html' });
   });
 
+  await ctx.route(/^http:\/\/local\/[\w.-]+\.(png|svg)$/, r => r.fulfill({ path: path.join(path.dirname(READER), r.request().url().split('/').pop()) }));
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
@@ -79,7 +94,65 @@ const fakeSpeech = () => {
   ok(await page.isVisible('#pasteBox') && await page.isHidden('#recentSec'), 'home shows paste box, no recent list yet');
   await shot('1-home-empty');
 
-  // ── Pasted text ──
+  // ── Natural voice (Piper by default) ──
+  ok(await ev(() => settings.engine === 'piper' && document.getElementById('voiceName').textContent === 'HFC'), 'Piper natural voice is the default');
+  await page.fill('#pasteBox', 'The first sentence is here. A second one follows it. And the third one ends the text.');
+  await page.click('#listenBtn');
+  await readerOpen();
+  await page.waitForFunction(() => !aiAudio.paused && aiAudio.currentTime > 0, null, { timeout: 5000 });
+  ok(await ev(() => isPlaying && __aiCalls[0].engine === 'piper' && __aiCalls[0].voice === 'en_US-hfc_female-medium' && !__spoken.some(x => x.text)),
+    'reads with Piper as real audio, not the phone voice');
+  ok(await ev(() => __aiCalls.length === 3), 'next sentences are made ahead of time');
+  await page.waitForTimeout(120);
+  ok(await ev(() => !!document.querySelector('#textInner .s.on mark')), 'word highlight follows the natural voice');
+  await page.click('#playBtn');
+  const pausedAt = await ev(() => ({ i: idx, t: aiAudio.currentTime, src: aiAudio.src }));
+  ok(await ev(() => !isPlaying && aiAudio.paused), 'pause stops the audio');
+  await page.click('#playBtn');
+  await page.waitForTimeout(60);
+  ok(await ev(p => isPlaying && !aiAudio.paused && aiAudio.src === p.src && idx === p.i, pausedAt), 'play carries on mid-sentence');
+  await page.click('#speedBtn');
+  ok(await ev(() => aiAudio.playbackRate === 1.25), 'speed changes the natural voice at once');
+  await page.click('#speedBtn'); await page.click('#speedBtn'); await page.click('#speedBtn'); await page.click('#speedBtn'); await page.click('#speedBtn');
+  ok(await ev(() => settings.rate === 1), 'speed back to 1×');
+  await ev(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); });
+  await page.waitForFunction(() => !isPlaying, null, { timeout: 8000 });
+  ok(await ev(() => idx === 2 && !__spoken.some(x => x.text)), 'keeps reading to the end with the screen locked, using audio only');
+  await ev(() => { delete document.visibilityState; document.dispatchEvent(new Event('visibilitychange')); });
+  await page.click('#homeBtn');
+
+  // Persian and Kokoro
+  await page.fill('#pasteBox', 'سلام دوست من. امروز هوا خوب است.');
+  await page.click('#listenBtn');
+  await readerOpen();
+  await page.waitForTimeout(100);
+  ok(await ev(() => __aiCalls[__aiCalls.length - 1].voice.startsWith('fa_IR')), 'Persian text uses the Persian Piper voice');
+  await page.click('.player-extra [data-sheet="settings"]');
+  await page.click('[data-engine="kokoro"]');
+  ok(await ev(() => settings.engine === 'kokoro' && [...document.querySelectorAll('#voiceSelect option')].some(o => o.value === 'af_heart')
+    && /English only/.test(document.getElementById('engineHint').textContent)), 'Kokoro can be chosen, with its own voices');
+  await page.waitForTimeout(100);
+  ok(await ev(() => __aiCalls[__aiCalls.length - 1].engine === 'piper'), 'Kokoro has no Persian, so Persian stays on Piper');
+  await page.keyboard.press('Escape');
+  await page.click('#homeBtn');
+  await page.fill('#pasteBox', 'Kokoro reads this English text. It sounds very natural.');
+  await page.click('#listenBtn');
+  await readerOpen();
+  await page.waitForTimeout(100);
+  ok(await ev(() => __aiCalls[__aiCalls.length - 1].engine === 'kokoro' && __aiCalls[__aiCalls.length - 1].voice === 'af_heart'), 'English text reads with Kokoro');
+  await ev(() => { window.__aiFail = 'kokoro'; aiClear(); goToSentence(0, true); });
+  await page.waitForTimeout(200);
+  ok(await ev(() => __spoken.some(x => x.text) && isPlaying) && /phone’s voice/.test(await page.textContent('#toast')), 'if the natural voice cannot load, the phone voice takes over');
+  await ev(() => { window.__aiFail = null; if (isPlaying) togglePlay(); });
+  await page.click('.player-extra [data-sheet="settings"]');
+  await page.click('[data-engine="system"]');
+  ok(await ev(() => settings.engine === 'system' && document.getElementById('voiceSelect').value === 'sam' && !document.getElementById('systemVoiceHint').hidden), 'iPhone voice can be chosen');
+  await page.keyboard.press('Escape');
+  await page.click('#homeBtn');
+  for (let k = 0; k < 3; k++) await ev(() => forget(library()[0].id));
+  await ev(() => { __spoken.length = 0; });
+
+  // ── Pasted text (phone voice from here on) ──
   await page.click('#listenBtn');
   ok(/no text/i.test(await page.textContent('#homeError')), 'empty paste shows a clear message');
 

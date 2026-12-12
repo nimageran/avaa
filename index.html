@@ -146,6 +146,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .seg { display: flex; background: var(--sunk); border-radius: 999px; padding: 3px; flex: none; }
 .seg button { min-height: 38px; padding: 0 14px; border-radius: 999px; font-weight: 700; font-size: 0.9rem; color: var(--muted); }
 .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+.engines { margin-top: 10px; }
+.engines button { flex: 1; }
 .stage { position: relative; min-height: 0; }
 
 .text-view { position: absolute; inset: 0; overflow-y: auto; padding: 28px 22px 45vh; }
@@ -274,6 +276,7 @@ mark {
 .themes button[aria-pressed="true"] { border-color: var(--ink); }
 .swatch { display: block; height: 28px; border-radius: 6px; background: linear-gradient(to right, var(--a) 0 60%, var(--b) 60% 90%, var(--c) 90%); }
 .slider { width: 100%; accent-color: var(--ink); height: 28px; }
+.voice-status { text-align: center; color: var(--muted); font-size: 0.85rem; font-weight: 600; margin: 0 0 6px; }
 .hint { color: var(--muted); font-size: 0.875rem; margin-top: 8px; }
 .toggle {
   -webkit-appearance: none; appearance: none; flex: none; cursor: pointer; position: relative;
@@ -390,6 +393,7 @@ mark {
   </div>
 
   <footer class="player">
+    <p class="voice-status" id="voiceStatus" role="status" hidden></p>
     <input type="range" class="scrub" id="scrubber" min="0" max="0" value="0" step="1" aria-label="Position">
     <div class="progress-meta"><span id="progPct">0%</span><span id="timeLeft"></span></div>
     <div class="transport">
@@ -428,9 +432,18 @@ mark {
   <div class="sheet-head"><h2 id="settingsTitle">Settings</h2><button class="icon-btn" data-close aria-label="Close"><svg class="ic"><use href="#i-close"/></svg></button></div>
   <div class="version-row"><p class="version" id="appVersion"></p><button class="small-btn" id="checkUpdateBtn">Check for updates</button></div>
   <div class="field">
+    <span class="label" id="engineLabel">Voice type</span>
+    <div class="seg engines" id="engineSeg" role="group" aria-labelledby="engineLabel">
+      <button data-engine="piper" aria-pressed="true">Piper</button>
+      <button data-engine="kokoro" aria-pressed="false">Kokoro</button>
+      <button data-engine="system" aria-pressed="false">iPhone</button>
+    </div>
+    <p class="hint" id="engineHint"></p>
+  </div>
+  <div class="field">
     <div class="field-row"><label for="voiceSelect">Voice</label><button class="small-btn" id="testVoiceBtn">Try it</button></div>
     <select id="voiceSelect"></select>
-    <p class="hint">Want a more natural voice? On iPhone, download an "Enhanced" or "Premium" voice in Settings, Accessibility, Read &amp; Speak (or Spoken Content), Voices.</p>
+    <p class="hint" id="systemVoiceHint">Want a more natural iPhone voice? Download an "Enhanced" or "Premium" voice in Settings, Accessibility, Read &amp; Speak (or Spoken Content), Voices.</p>
   </div>
   <div class="field">
     <div class="field-row"><label for="rateSlider">Speed</label><output id="rateOut">1×</output></div>
@@ -470,13 +483,169 @@ mark {
   <ul class="list" id="bookmarkList" hidden></ul>
 </section>
 
+<audio id="aiAudio" playsinline preload="auto"></audio>
+
+<!-- Natural voices run on the phone itself, in the background (a "worker"), so the page stays smooth.
+     Nothing is sent anywhere: the voice files are downloaded once from Hugging Face and kept on the phone. -->
+<script type="text/plain" id="piperWorker">
+'use strict';
+const ORT = 'https://cdnjs.cloudflare.com/ajax/libs/onnxruntime-web/1.18.0/';
+const PW = 'https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize';
+const HF = 'https://huggingface.co/diffusionstudio/piper-voices/resolve/main/';
+importScripts(ORT + 'ort.wasm.min.js', PW + '.js');
+ort.env.wasm.numThreads = 1;
+ort.env.wasm.wasmPaths = ORT;
+
+async function getFile(url, progress) {
+  let cache = null;
+  try { cache = await caches.open('avaa-voices'); const hit = await cache.match(url); if (hit) return await hit.arrayBuffer(); } catch (e) {}
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('Download failed (' + res.status + ')');
+  const total = +(res.headers.get('Content-Length') || 0);
+  const reader = res.body.getReader(), parts = [];
+  let loaded = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value); loaded += value.length;
+    if (progress && total) progress(loaded / total);
+  }
+  const blob = new Blob(parts);
+  try { if (cache) await cache.put(url, new Response(blob)); } catch (e) {}
+  return await blob.arrayBuffer();
+}
+
+let wasmBinary = null, dataPkg = null, phon = null, onPhonemes = null;
+const voices = {};
+async function newPhonemizer() {
+  return createPiperPhonemize({
+    print: d => { if (onPhonemes) onPhonemes(JSON.parse(d).phoneme_ids); },
+    printErr: () => {},
+    wasmBinary,
+    getPreloadedPackage: () => dataPkg.slice(0),
+    locateFile: u => u.endsWith('.wasm') ? PW + '.wasm' : PW + '.data'
+  });
+}
+async function phonemes(text, lang) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (!phon) phon = await newPhonemizer();
+    let ids = null;
+    onPhonemes = x => { ids = x; };
+    try { phon.callMain(['-l', lang, '--input', JSON.stringify([{ text }]), '--espeak_data', '/espeak-ng-data']); }
+    catch (e) { phon = null; }
+    onPhonemes = null;
+    if (ids) return ids;
+    phon = null;
+  }
+  throw new Error('Could not read this text');
+}
+async function loadVoice(id, progress) {
+  if (voices[id]) return voices[id];
+  const [locale, name, quality] = id.split('-');
+  const path = HF + locale.split('_')[0] + '/' + locale + '/' + name + '/' + quality + '/' + id + '.onnx';
+  if (!wasmBinary) wasmBinary = await getFile(PW + '.wasm');
+  if (!dataPkg) dataPkg = await getFile(PW + '.data', f => progress(f * 0.2));
+  const config = JSON.parse(new TextDecoder().decode(await getFile(path + '.json')));
+  const model = await getFile(path, f => progress(0.2 + f * 0.8));
+  const session = await ort.InferenceSession.create(model, { executionProviders: ['wasm'] });
+  return (voices[id] = { config, session });
+}
+async function generate(job) {
+  const v = await loadVoice(job.voice, f => postMessage({ type: 'progress', f }));
+  const ids = await phonemes(job.text, v.config.espeak.voice);
+  const inf = v.config.inference;
+  const feeds = {
+    input: new ort.Tensor('int64', BigInt64Array.from(ids, BigInt), [1, ids.length]),
+    input_lengths: new ort.Tensor('int64', BigInt64Array.from([BigInt(ids.length)]), [1]),
+    scales: new ort.Tensor('float32', Float32Array.from([inf.noise_scale, inf.length_scale, inf.noise_w]), [3])
+  };
+  if (Object.keys(v.config.speaker_id_map || {}).length) feeds.sid = new ort.Tensor('int64', BigInt64Array.from([0n]), [1]);
+  const out = await v.session.run(feeds);
+  return { pcm: out.output.data, rate: v.config.audio.sample_rate };
+}
+/* ── shared part: queue, silence after each sentence, WAV file ── */
+const queue = []; let busy = false;
+function wav(pcm, rate, pauseMs) {
+  const pad = Math.round(rate * pauseMs / 1000), n = pcm.length + pad;
+  const view = new DataView(new ArrayBuffer(44 + n * 2));
+  const w = (o, str) => { for (let i = 0; i < 4; i++) view.setUint8(o + i, str.charCodeAt(i)); };
+  w(0, 'RIFF'); view.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  w(36, 'data'); view.setUint32(40, n * 2, true);
+  for (let i = 0; i < pcm.length; i++) { const x = Math.max(-1, Math.min(1, pcm[i])); view.setInt16(44 + i * 2, x < 0 ? x * 32768 : x * 32767, true); }
+  return view.buffer;
+}
+async function pump() {
+  if (busy) return;
+  busy = true;
+  while (queue.length) {
+    const job = queue.shift();
+    try {
+      const { pcm, rate } = await generate(job);
+      const buf = wav(pcm, rate, job.pauseMs);
+      postMessage({ type: 'done', id: job.id, wav: buf, speech: pcm.length / rate }, [buf]);
+    } catch (e) { postMessage({ type: 'error', id: job.id, message: String(e && e.message || e) }); }
+  }
+  busy = false;
+}
+onmessage = e => {
+  const m = e.data;
+  if (m.type === 'gen') { queue.push(m); pump(); }
+  else if (m.type === 'drop') { const drop = new Set(m.ids); for (let i = queue.length - 1; i >= 0; i--) if (drop.has(queue[i].id)) queue.splice(i, 1); }
+};
+</script>
+<script type="text/plain" id="kokoroWorker">
+import { KokoroTTS } from 'https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js';
+let tts = null;
+async function generate(job) {
+  if (!tts) tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
+    dtype: 'q8', device: 'wasm',
+    progress_callback: p => { if (p.status === 'progress' && /onnx/.test(p.file || '') && p.total) postMessage({ type: 'progress', f: p.loaded / p.total }); }
+  });
+  const audio = await tts.generate(job.text, { voice: job.voice });
+  return { pcm: audio.audio, rate: audio.sampling_rate };
+}
+/* ── shared part: queue, silence after each sentence, WAV file ── */
+const queue = []; let busy = false;
+function wav(pcm, rate, pauseMs) {
+  const pad = Math.round(rate * pauseMs / 1000), n = pcm.length + pad;
+  const view = new DataView(new ArrayBuffer(44 + n * 2));
+  const w = (o, str) => { for (let i = 0; i < 4; i++) view.setUint8(o + i, str.charCodeAt(i)); };
+  w(0, 'RIFF'); view.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  w(36, 'data'); view.setUint32(40, n * 2, true);
+  for (let i = 0; i < pcm.length; i++) { const x = Math.max(-1, Math.min(1, pcm[i])); view.setInt16(44 + i * 2, x < 0 ? x * 32768 : x * 32767, true); }
+  return view.buffer;
+}
+async function pump() {
+  if (busy) return;
+  busy = true;
+  while (queue.length) {
+    const job = queue.shift();
+    try {
+      const { pcm, rate } = await generate(job);
+      const buf = wav(pcm, rate, job.pauseMs);
+      postMessage({ type: 'done', id: job.id, wav: buf, speech: pcm.length / rate }, [buf]);
+    } catch (e) { postMessage({ type: 'error', id: job.id, message: String(e && e.message || e) }); }
+  }
+  busy = false;
+}
+onmessage = e => {
+  const m = e.data;
+  if (m.type === 'gen') { queue.push(m); pump(); }
+  else if (m.type === 'drop') { const drop = new Set(m.ids); for (let i = queue.length - 1; i >= 0; i--) if (drop.has(queue[i].id)) queue.splice(i, 1); }
+};
+</script>
+
 <div class="toast" id="toast" role="status" hidden></div>
 <button class="update-pill" id="updatePill" hidden><svg class="ic"><use href="#i-refresh"/></svg><span id="updateText">New version available. Tap to update.</span></button>
 
 <script>
 'use strict';
 /* Change both on every update, so the version in Settings shows whether the phone has the new one */
-const APP_VERSION = '1.1';
+const APP_VERSION = '1.2';
 const APP_UPDATED = '2026-12-12';
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 const MAMMOTH = 'https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js';
@@ -511,10 +680,12 @@ const store = {
 };
 
 const settings = Object.assign({
-  theme: 'auto', rate: 1, pauseMs: 250, textSize: 20, follow: true, voice: null, voiceFa: null
+  theme: 'auto', rate: 1, pauseMs: 250, textSize: 20, follow: true, voice: null, voiceFa: null,
+  engine: 'piper', piperVoice: 'en_US-hfc_female-medium', piperVoiceFa: 'fa_IR-amir-medium', kokoroVoice: 'af_heart'
 }, store.get('settings', {}));
 const THEMES = ['auto', 'light', 'dark', 'synthwave', 'circuit', 'arcade'];
 if (!THEMES.includes(settings.theme)) settings.theme = 'auto';
+if (!['piper', 'kokoro', 'system'].includes(settings.engine)) settings.engine = 'piper';
 function saveSettings() { store.set('settings', settings); }
 
 /* Big content (sentences, PDF file) goes in IndexedDB; small things in localStorage. */
@@ -885,8 +1056,11 @@ function startReader(d, autoplay) {
   $('home').hidden = true; $('reader').hidden = false;
   followPaused = false; activeIdx = -1;
   updateVoiceUI();
-  if (d.lang === 'fa' && !currentVoice()) toast('This text looks Persian, but this device has no Persian voice.');
+  if (d.lang === 'fa' && activeVoice().engine === 'system' && !currentVoice()) toast('This text looks Persian, but this device has no Persian voice.');
   setView(!sentences.length && d.kind === 'pdf' ? 'page' : 'text');
+  if ('mediaSession' in navigator && window.MediaMetadata) {
+    try { navigator.mediaSession.metadata = new MediaMetadata({ title: d.title, artist: 'Avaa', artwork: [{ src: 'apple-touch-icon.png', sizes: '180x180', type: 'image/png' }] }); } catch (e) {}
+  }
   if (autoplay && sentences.length) { setPlaying(true); speakCurrent(); }
 }
 
@@ -1177,6 +1351,34 @@ $('textView').addEventListener('click', e => {
 });
 
 /* ─────────── VOICES ─────────── */
+/* Three kinds of voice:
+   piper  – natural voice made on the phone. Default. Light on battery, keeps reading when the phone locks.
+   kokoro – the most natural voice, English only. Heavier: more battery, the phone may get warm.
+   system – the phone's own voice (Web Speech). Stops when the phone locks. */
+const PIPER_VOICES = [
+  ['en_US-hfc_female-medium', 'HFC (US woman)'],
+  ['en_US-lessac-medium', 'Lessac (US woman)'],
+  ['en_US-amy-medium', 'Amy (US woman)'],
+  ['en_US-ryan-medium', 'Ryan (US man)'],
+  ['en_US-joe-medium', 'Joe (US man)'],
+  ['en_GB-cori-medium', 'Cori (UK woman)'],
+  ['en_GB-alba-medium', 'Alba (Scottish woman)'],
+  ['en_GB-alan-medium', 'Alan (UK man)'],
+  ['fa_IR-amir-medium', 'Amir (Persian, man)'],
+  ['fa_IR-gyro-medium', 'Gyro (Persian)']
+];
+const KOKORO_VOICES = [
+  ['af_heart', 'Heart (US woman)'], ['af_bella', 'Bella (US woman)'], ['af_nicole', 'Nicole (US woman, soft)'],
+  ['am_michael', 'Michael (US man)'], ['am_fenrir', 'Fenrir (US man)'], ['am_puck', 'Puck (US man)'],
+  ['bf_emma', 'Emma (UK woman)'], ['bm_george', 'George (UK man)'], ['bm_fable', 'Fable (UK man)']
+];
+const ENGINE_HINTS = {
+  piper: 'Natural voice made on your phone. Keeps reading when the screen locks, with controls on the lock screen and in the car. Light on battery. First use downloads the voice once (about 60 MB, best on Wi-Fi).',
+  kokoro: 'The most natural voice, English only (Persian uses Piper). Uses more battery and may warm the phone. Keeps reading when the screen locks. First use downloads it once (about 90 MB, best on Wi-Fi).',
+  system: 'Your phone’s own voice. Starts instantly, but stops when the screen locks.'
+};
+const aiFailed = {};          // engine -> true when it could not load in this visit
+
 function voices() { return synth ? synth.getVoices() : []; }
 function langRank(v) { const l = v.lang.toLowerCase(); return l.startsWith('en') ? 0 : l.startsWith('fa') ? 1 : 2; }
 
@@ -1190,42 +1392,247 @@ function currentVoice() {
     || vs.find(v => v.default && /^en/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || vs[0];
 }
 
+/* What will actually read the open document: { engine, voice } (voice is an id for piper/kokoro) */
+function activeVoice(lang) {
+  lang = lang || (doc && doc.lang) || 'en';
+  let engine = settings.engine;
+  if (engine === 'kokoro' && lang === 'fa') engine = 'piper';
+  if (engine !== 'system' && (aiFailed[engine] || !window.Worker)) engine = 'system';
+  if (engine === 'piper') return { engine, voice: lang === 'fa' ? settings.piperVoiceFa : settings.piperVoice };
+  if (engine === 'kokoro') return { engine, voice: settings.kokoroVoice };
+  return { engine: 'system', voice: null };
+}
+const usingAI = () => activeVoice().engine !== 'system';
+
 function loadVoices() {
-  const vs = voices().slice().sort((a, b) => langRank(a) - langRank(b) || a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name));
   const sel = $('voiceSelect');
   sel.textContent = '';
-  if (!vs.length) { sel.innerHTML = '<option value="">Device default</option>'; }
-  vs.forEach(v => {
-    const o = document.createElement('option');
-    o.value = v.voiceURI; o.textContent = v.name + ' (' + v.lang + ')';
-    sel.appendChild(o);
-  });
+  const add = (parent, value, label) => { const o = document.createElement('option'); o.value = value; o.textContent = label; parent.appendChild(o); };
+  if (settings.engine === 'piper') {
+    const en = document.createElement('optgroup'); en.label = 'English';
+    const fa = document.createElement('optgroup'); fa.label = 'Persian (used for Persian text)';
+    PIPER_VOICES.forEach(([id, label]) => add(id.startsWith('fa') ? fa : en, id, label));
+    sel.append(en, fa);
+  } else if (settings.engine === 'kokoro') {
+    KOKORO_VOICES.forEach(([id, label]) => add(sel, id, label));
+  } else {
+    const vs = voices().slice().sort((a, b) => langRank(a) - langRank(b) || a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name));
+    if (!vs.length) add(sel, '', 'Device default');
+    vs.forEach(v => add(sel, v.voiceURI, v.name + ' (' + v.lang + ')'));
+  }
   updateVoiceUI();
 }
+function voiceLabel(list, id) { const f = list.find(x => x[0] === id); return f ? f[1].replace(/\s*\(.*\)$/, '') : 'Voice'; }
 function updateVoiceUI() {
-  const v = currentVoice();
-  if (v) $('voiceSelect').value = v.voiceURI;
-  $('voiceName').textContent = v ? v.name.replace(/\s*\(.*\)$/, '') : 'Voice';
+  const e = settings.engine;
+  document.querySelectorAll('[data-engine]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.engine === e)));
+  $('engineHint').textContent = ENGINE_HINTS[e];
+  $('systemVoiceHint').hidden = e !== 'system';
+  const sel = $('voiceSelect');
+  if (e === 'piper') sel.value = doc && doc.lang === 'fa' ? settings.piperVoiceFa : settings.piperVoice;
+  else if (e === 'kokoro') sel.value = settings.kokoroVoice;
+  else { const v = currentVoice(); if (v) sel.value = v.voiceURI; }
+  const a = activeVoice();
+  $('voiceName').textContent = a.engine === 'piper' ? voiceLabel(PIPER_VOICES, a.voice)
+    : a.engine === 'kokoro' ? voiceLabel(KOKORO_VOICES, a.voice)
+    : (currentVoice() ? currentVoice().name.replace(/\s*\(.*\)$/, '') : 'Voice');
 }
-if (synth) synth.onvoiceschanged = loadVoices;
+if (synth) synth.onvoiceschanged = () => { if (settings.engine === 'system') loadVoices(); else updateVoiceUI(); };
 
-$('voiceSelect').addEventListener('change', e => {
-  const v = voices().find(x => x.voiceURI === e.target.value);
-  if (!v) return;
-  if (/^fa/i.test(v.lang)) settings.voiceFa = v.voiceURI; else settings.voice = v.voiceURI;
+function voiceChanged() {
   saveSettings(); updateVoiceUI();
-  if (isPlaying) speakCurrent();
+  if (isPlaying) speakCurrent(); else stopSpeech();
+}
+document.querySelectorAll('[data-engine]').forEach(b => b.addEventListener('click', () => {
+  if (settings.engine === b.dataset.engine) return;
+  settings.engine = b.dataset.engine;
+  aiFailed[settings.engine] = false;        // let it try again
+  loadVoices(); voiceChanged();
+}));
+$('voiceSelect').addEventListener('change', e => {
+  const val = e.target.value;
+  if (settings.engine === 'piper') { if (val.startsWith('fa')) settings.piperVoiceFa = val; else settings.piperVoice = val; }
+  else if (settings.engine === 'kokoro') settings.kokoroVoice = val;
+  else {
+    const v = voices().find(x => x.voiceURI === val);
+    if (!v) return;
+    if (/^fa/i.test(v.lang)) settings.voiceFa = v.voiceURI; else settings.voice = v.voiceURI;
+  }
+  voiceChanged();
 });
 
 $('testVoiceBtn').addEventListener('click', () => {
-  const v = voices().find(x => x.voiceURI === $('voiceSelect').value);
-  if (!synth) return;
+  unlockAudio();
   setPlaying(false); stopSpeech();
-  const u = new SpeechSynthesisUtterance(v && /^fa/i.test(v.lang) ? 'سلام. این صدای من است.' : 'Hello. This is how I sound.');
+  const val = $('voiceSelect').value;
+  const fa = settings.engine === 'system' ? /^fa/i.test((voices().find(x => x.voiceURI === val) || {}).lang || '') : val.startsWith('fa');
+  const text = fa ? 'سلام. این صدای من است.' : 'Hello. This is how I sound.';
+  if (settings.engine !== 'system') {
+    const gen = speakGen;
+    aiGenerate(settings.engine, val, text, 0).then(r => {
+      if (gen !== speakGen) return URL.revokeObjectURL(r.url);
+      aiAudio.src = r.url; aiAudio.playbackRate = aiAudio.defaultPlaybackRate = settings.rate;
+      aiAudio.play().catch(() => {});
+    }).catch(err => toast('Could not load this voice. ' + err.message));
+    return;
+  }
+  if (!synth) return;
+  const v = voices().find(x => x.voiceURI === val);
+  const u = new SpeechSynthesisUtterance(text);
   if (v) { u.voice = v; u.lang = v.lang; }
   u.rate = settings.rate;
   currentUtt = u; synth.speak(u);
 });
+
+/* ─────────── NATURAL VOICE ENGINE ─────────── */
+const aiAudio = $('aiAudio');
+const aiWorkers = {}, aiJobs = new Map();
+let aiJobId = 1;
+function aiWorker(engine) {
+  if (aiWorkers[engine]) return aiWorkers[engine];
+  const src = $(engine === 'kokoro' ? 'kokoroWorker' : 'piperWorker').textContent;
+  const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+  const w = new Worker(url, engine === 'kokoro' ? { type: 'module' } : undefined);
+  w.onmessage = e => {
+    const m = e.data;
+    if (m.type === 'progress') { voiceStatus('Downloading the voice, one time only… ' + Math.round(m.f * 100) + '%'); return; }
+    const job = aiJobs.get(m.id);
+    if (!job) return;
+    aiJobs.delete(m.id);
+    if (m.type === 'done') job.resolve({ url: URL.createObjectURL(new Blob([m.wav], { type: 'audio/wav' })), speech: m.speech });
+    else job.reject(new Error(m.message));
+  };
+  w.onerror = e => {
+    e.preventDefault();
+    const err = new Error(e.message || 'The voice could not start');
+    for (const [id, job] of aiJobs) if (job.engine === engine) { aiJobs.delete(id); job.reject(err); }
+    delete aiWorkers[engine];
+  };
+  return (aiWorkers[engine] = w);
+}
+/* Make one sentence of audio. Resolves to { url, speech } (speech = seconds of talking before the pause). */
+function aiGenerate(engine, voice, text, pauseMs) {
+  if (window.AvaaFakeVoice) return window.AvaaFakeVoice(engine, voice, text, pauseMs);
+  return new Promise((resolve, reject) => {
+    const id = aiJobId++;
+    aiJobs.set(id, { resolve, reject, engine });
+    try { aiWorker(engine).postMessage({ type: 'gen', id, voice, text, pauseMs }); }
+    catch (e) { aiJobs.delete(id); reject(e); }
+  }).then(r => { voiceStatus(null); return r; }, e => { voiceStatus(null); throw e; });
+}
+
+/* Sentences already made, kept a few minutes ahead so reading carries on with the screen locked */
+const AI_AHEAD = 40;
+let aiBuf = new Map();        // sentence index -> { promise, url, speech, jobId }
+let aiBufKey = '';
+let aiNow = null;             // { i, gen, speech } for the sentence in the audio player
+function aiKey() { const a = activeVoice(); return a.engine + '|' + a.voice + '|' + settings.pauseMs + '|' + (doc && doc.id); }
+function aiClear() {
+  const drop = [];
+  for (const e of aiBuf.values()) { if (e.url) URL.revokeObjectURL(e.url); else drop.push(e.jobId); e.dead = true; }
+  aiBuf = new Map();
+  aiDrop(drop);
+}
+function aiDrop(ids) {
+  if (!ids.length) return;
+  for (const w of Object.values(aiWorkers)) w.postMessage({ type: 'drop', ids });
+  ids.forEach(id => { const j = aiJobs.get(id); if (j) { aiJobs.delete(id); j.reject(new Error('skipped')); } });
+}
+function aiEnsure(i) {
+  if (aiKey() !== aiBufKey) { aiClear(); aiBufKey = aiKey(); }
+  let e = aiBuf.get(i);
+  if (e) return e;
+  const a = activeVoice();
+  e = { jobId: aiJobId };
+  e.promise = aiGenerate(a.engine, a.voice, sentences[i].text, sentences[i + 1] && sentences[i + 1].para ? settings.pauseMs + 250 : settings.pauseMs)
+    .then(r => { if (e.dead) { URL.revokeObjectURL(r.url); throw new Error('skipped'); } e.url = r.url; e.speech = r.speech; return e; });
+  e.promise.catch(() => {});
+  aiBuf.set(i, e);
+  return e;
+}
+/* Keep the next sentences coming; forget ones far behind or far ahead */
+function aiFill() {
+  const drop = [];
+  for (const [k, e] of aiBuf) {
+    if (k < idx - 1 || k > idx + AI_AHEAD + 10) { if (e.url) URL.revokeObjectURL(e.url); else drop.push(e.jobId); e.dead = true; aiBuf.delete(k); }
+  }
+  aiDrop(drop);
+  for (let k = idx; k < Math.min(sentences.length, idx + AI_AHEAD); k++) aiEnsure(k);
+}
+function aiSpeak() {
+  const gen = speakGen, i = idx;
+  const e = aiEnsure(i);
+  aiFill();
+  if (!e.url) voiceStatus(aiWorkers[activeVoice().engine] || window.AvaaFakeVoice ? 'Getting the voice ready…' : 'Starting the natural voice…');
+  e.promise.then(() => {
+    if (gen !== speakGen || !isPlaying) return;
+    voiceStatus(null);
+    aiNow = { i, gen, speech: e.speech };
+    aiAudio.src = e.url;
+    aiAudio.playbackRate = aiAudio.defaultPlaybackRate = settings.rate;
+    aiAudio.play().catch(err => {
+      if (gen !== speakGen) return;
+      setPlaying(false);
+      if (err && err.name === 'NotAllowedError') toast('Tap play to start reading.');
+    });
+    aiTick();
+  }, err => {
+    if (gen !== speakGen || err.message === 'skipped') return;
+    voiceStatus(null);
+    console.warn('Natural voice failed:', err);
+    aiFailed[activeVoice().engine] = true;
+    toast('The natural voice could not load, so the phone’s voice is reading for now.');
+    updateVoiceUI();
+    if (isPlaying) speakCurrent();
+  });
+}
+/* Paused or resumed from outside the page (lock screen, headphones, a phone call) */
+aiAudio.addEventListener('pause', () => { if (isPlaying && aiNow && aiNow.gen === speakGen && !aiAudio.ended) setPlaying(false); });
+aiAudio.addEventListener('play', () => { if (!isPlaying && aiNow && aiNow.i === idx) { setPlaying(true); speakGen++; aiNow.gen = speakGen; aiTick(); } });
+aiAudio.addEventListener('ended', () => {
+  if (!aiNow || aiNow.gen !== speakGen || !isPlaying) return;
+  if (idx >= sentences.length - 1) { setPlaying(false); setActive(idx); saveProgress(); return; }
+  idx++; saveProgress();
+  speakCurrent();
+});
+/* No word timings from these voices, so the highlight moves through the words in step with the audio */
+let aiLastWord = -1;
+function aiTick() {
+  if (!aiNow || aiNow.gen !== speakGen || !isPlaying) return;
+  const t = sentences[aiNow.i] && sentences[aiNow.i].text;
+  if (t && aiNow.speech > 0 && !aiAudio.paused) {
+    const frac = Math.min(0.999, aiAudio.currentTime / aiNow.speech);
+    const words = [...t.matchAll(/\S+/g)];
+    const total = words.reduce((n, w) => n + w[0].length + 1, 0);
+    let pos = frac * total, k = 0;
+    while (k < words.length - 1 && pos >= words[k][0].length + 1) { pos -= words[k][0].length + 1; k++; }
+    if (words[k] && words[k].index !== aiLastWord) { aiLastWord = words[k].index; markWord(aiNow.i, words[k].index, words[k][0].length); }
+  }
+  if (document.visibilityState === 'visible') requestAnimationFrame(aiTick);
+  else setTimeout(aiTick, 500);
+}
+
+/* iPhone lets a page start sound only right after a tap. The voice may take a moment
+   to be ready, so play a tiny silent sound during the tap; later sounds may then start on their own. */
+const SILENT_WAV = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==';
+let audioUnlocked = false;
+function unlockAudio() {
+  if (audioUnlocked || settings.engine === 'system' || (aiAudio.src && aiAudio.src !== SILENT_WAV)) return;
+  audioUnlocked = true;
+  try {
+    aiAudio.src = SILENT_WAV;
+    aiAudio.play().then(() => { if (aiAudio.src === SILENT_WAV) aiAudio.pause(); },
+      e => { if (e && e.name === 'NotAllowedError') audioUnlocked = false; });
+  } catch (e) { audioUnlocked = false; }
+}
+
+/* A small line above the player while a voice downloads or gets ready */
+function voiceStatus(msg) {
+  const el = $('voiceStatus');
+  if (!el) return;
+  el.textContent = msg || '';
+  el.hidden = !msg;
+}
 
 /* ─────────── PLAYBACK ─────────── */
 function setPlaying(on) {
@@ -1234,6 +1641,7 @@ function setPlaying(on) {
   $('playBtn').setAttribute('aria-label', on ? 'Pause' : 'Play');
   $('handsState').textContent = on ? 'Reading' : 'Paused';
   keepAwake(handsOpen);
+  if (!on) voiceStatus(null);
   if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = on ? 'playing' : 'paused'; } catch (e) {} }
 }
 
@@ -1243,20 +1651,35 @@ function stopSpeech() {
   background = null;
   clearTimeout(readingTimeout); readingTimeout = null;
   try { if (synth) synth.cancel(); } catch (e) {}
+  aiNow = null; aiLastWord = -1;
+  if (!aiAudio.paused) aiAudio.pause();
 }
 
 function togglePlay() {
   if (!sentences.length) return;
-  if (!synth) { toast('This browser can’t read aloud.'); return; }
-  if (isPlaying) { setPlaying(false); stopSpeech(); }
-  else { setPlaying(true); speakCurrent(); }
+  if (!synth && !usingAI()) { toast('This browser can’t read aloud.'); return; }
+  unlockAudio();
+  if (isPlaying) {
+    // Natural voice: pause in place, so play carries on mid-sentence
+    if (aiNow && aiNow.gen === speakGen && aiNow.i === idx) { setPlaying(false); aiAudio.pause(); return; }
+    setPlaying(false); stopSpeech();
+  } else {
+    setPlaying(true);
+    if (aiNow && aiNow.i === idx && aiAudio.src && !aiAudio.ended && usingAI()) {
+      speakGen++; aiNow.gen = speakGen;
+      aiAudio.playbackRate = settings.rate;
+      aiAudio.play().catch(() => speakCurrent());
+      aiTick();
+    } else speakCurrent();
+  }
 }
 
 function speakCurrent() {
   stopSpeech();
-  if (!sentences.length || !synth) { setPlaying(false); return; }
-  const gen = speakGen, i = idx;
+  if (!sentences.length || (!synth && !usingAI())) { setPlaying(false); return; }
   updateUI({ scroll: 'smooth' });
+  if (usingAI()) { aiSpeak(); return; }
+  const gen = speakGen, i = idx;
   const utt = new SpeechSynthesisUtterance(sentences[i].text);
   utt.rate = settings.rate;
   const v = currentVoice();
@@ -1290,7 +1713,8 @@ function goToSentence(i, play) {
   idx = Math.max(0, Math.min(sentences.length - 1, i));
   followPaused = false; $('followBtn').hidden = true;
   saveProgress();
-  if (play && !isPlaying && synth) setPlaying(true);
+  if (play) unlockAudio();
+  if (play && !isPlaying && (synth || usingAI())) setPlaying(true);
   if (isPlaying) speakCurrent();
   else { stopSpeech(); updateUI({ scroll: 'smooth' }); }
 }
@@ -1304,7 +1728,8 @@ function setRate(r, restart = true) {
   $('speedBtn').setAttribute('aria-label', 'Reading speed ' + fmtRate(settings.rate) + '. Tap to change.');
   $('rateSlider').value = settings.rate; $('rateOut').textContent = fmtRate(settings.rate);
   if (sentences.length) updateProgress(idx);
-  if (restart && isPlaying) speakCurrent();
+  aiAudio.playbackRate = aiAudio.defaultPlaybackRate = settings.rate;   // natural voice: changes at once
+  if (restart && isPlaying && !usingAI()) speakCurrent();
 }
 
 /* Keep the screen on in hands-free mode only; while just listening the phone may lock */
@@ -1327,7 +1752,7 @@ async function keepAwake(on) {
 const BACKGROUND_AHEAD = 400;
 let background = null;     // { gen, utts }
 function startBackgroundReading() {
-  if (!isPlaying || !synth || background || !sentences.length) return;
+  if (!isPlaying || !synth || background || !sentences.length || usingAI()) return;   // natural voices keep playing by themselves
   stopSpeech();
   const gen = speakGen;
   const v = currentVoice();
@@ -1570,6 +1995,7 @@ function renderHome() {
 /* iPhone only lets a page start speaking right after a tap. Reading the clipboard
    and saving take a moment, so speak a silent, empty sentence during the tap. */
 function unlockSpeech() {
+  unlockAudio();
   if (!synth) return;
   try { const u = new SpeechSynthesisUtterance(''); u.volume = 0; synth.speak(u); } catch (e) {}
 }
