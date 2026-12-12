@@ -1,0 +1,11 @@
+{
+  "name": "reader-tests",
+  "private": true,
+  "description": "Browser tests for index.html (needs Playwright with Chromium installed)",
+  "scripts": {
+    "test": "node run-tests.js"
+  },
+  "devDependencies": {
+    "pdfjs-dist": "3.11.174"
+  }
+}
