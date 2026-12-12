@@ -16,7 +16,6 @@ A PDF reader that reads books aloud, sentence by sentence, and shows the page an
 | Path | What it is |
 |---|---|
 | `index.html` | The reader. One self-contained file. |
-| `legacy/ai-reading-assistant.html` | The earlier AI Reading Assistant (text column, select-to-hear, AI summary box), kept for reference. Older versions are in the git history. |
 | `tests/` | Browser tests with sample PDFs: `cd tests && npm install && npm test` (needs Playwright with Chromium). |
 
 ## Using it inside Streamlit
