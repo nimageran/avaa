@@ -169,6 +169,30 @@ const fakeSpeech = () => {
   await page.waitForTimeout(400);
   ok(await ev(() => currentPage === 2 && sentences[idx].page === 2), 'next page button moves to page 2');
   await shot('4-reader-page');
+
+  // highlighter on the real PDF page
+  await ev(() => { window.__wordMs = 300; goToSentence(1, true); });
+  await page.waitForTimeout(450);
+  const hl = await ev(() => {
+    const c = document.getElementById('pdfCanvas').getBoundingClientRect();
+    const rel = d => { const r = d.getBoundingClientRect(); return { x: r.left - c.left, y: r.top - c.top, w: r.width, h: r.height }; };
+    return { s: [...document.querySelectorAll('#hlLayer .hl-s')].map(rel), w: [...document.querySelectorAll('#hlLayer .hl-w')].map(rel), scale: c.width / 612,
+             spanPages: [...new Set(sentences[2].segs.map(g => g.p))] };
+  });
+  console.log('  page highlight: ' + JSON.stringify(hl).slice(0, 200));
+  const top = 72 * hl.scale;   // the first line sits 72pt from the top of the page
+  ok(hl.s.length === 1 && hl.s[0].x > 72 * hl.scale && Math.abs(hl.s[0].y + hl.s[0].h * 0.8 - top) < 6, 'sentence highlighted at its place on the page');
+  ok(hl.w.length === 1 && hl.w[0].x > hl.s[0].x + 5 && hl.w[0].x + hl.w[0].w <= hl.s[0].x + hl.s[0].w + 1, 'spoken word highlighted inside the sentence');
+  ok(hl.spanPages.join() === '1,2', 'sentence running onto the next page has boxes on both pages');
+  await shot('4b-page-highlight');
+  await ev(() => { if (isPlaying) togglePlay(); window.__wordMs = 8; });
+
+  // PDFs saved before this feature get their boxes worked out on first Page view
+  await ev(() => { sentences.forEach(x => delete x.segs); });
+  await page.click('#viewSwitch [data-view="text"]');
+  await page.click('#viewSwitch [data-view="page"]');
+  await page.waitForTimeout(800);
+  ok(await ev(() => sentences.every(x => Array.isArray(x.segs)) && document.querySelectorAll('#hlLayer .hl-s').length > 0), 'older saved PDFs get page highlights too');
   await page.click('#viewSwitch [data-view="text"]');
 
   // contents + bookmarks

@@ -7,7 +7,7 @@ A read-aloud tool: paste any text or open a book, and it reads it to you while h
 ## What it does
 - **Paste any text** and tap Listen, or **open a file**: PDF, Word (.docx) or text
 - Shows the text in large type, tints the sentence being read and highlights each word as it is spoken
-- Tap any sentence to read from there; for PDFs, switch between the text and the original pages
+- Tap any sentence to read from there; for PDFs, switch to the original pages and watch the highlighter move across the real page
 - **Hands-free mode** for the car or the kitchen: one huge sentence, tap anywhere to pause, swipe to skip, and the screen stays on
 - Big controls, a one-tap speed button and time left
 - Six themes: Auto, Light, Dark, and three glowing neon themes (Synthwave, Circuit, Arcade)
@@ -19,4 +19,5 @@ A read-aloud tool: paste any text or open a book, and it reads it to you while h
 |---|---|
 | `index.html` | The whole tool, in one file. |
 | `apple-touch-icon.png`, `icon.svg` | The app icon (iPhone home screen and browser tab). |
+| `ROADMAP.md` | Ideas for later improvements. |
 | `tests/` | Browser tests with sample files: `cd tests && npm install && npm test` (needs Playwright with Chromium). Add `--shots` to save screenshots. |

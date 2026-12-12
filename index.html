@@ -167,6 +167,10 @@ mark {
 
 .page-view { position: absolute; inset: 0; }
 .page-scroll { position: absolute; inset: 0; overflow: auto; padding: 60px 12px 30vh; display: flex; justify-content: center; align-items: flex-start; }
+.page-wrap { position: relative; flex: none; }
+.hl-layer { position: absolute; inset: 0; pointer-events: none; }
+.hl-layer div { position: absolute; border-radius: 2px; mix-blend-mode: multiply; background: var(--marker); }
+.hl-layer .hl-s { opacity: 0.38; }
 #pdfCanvas { display: block; background: #fff; border-radius: 6px; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.16); }
 .page-nav {
   position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 2;
@@ -370,7 +374,7 @@ mark {
         <span id="pageIndicator">1 / 1</span>
         <button class="icon-btn" id="nextPageBtn" aria-label="Next page"><svg class="ic"><use href="#i-fwd"/></svg></button>
       </div>
-      <div class="page-scroll" id="pageScroll"><canvas id="pdfCanvas"></canvas></div>
+      <div class="page-scroll" id="pageScroll"><div class="page-wrap"><canvas id="pdfCanvas"></canvas><div class="hl-layer" id="hlLayer"></div></div></div>
     </div>
     <button class="follow" id="followBtn" hidden>Back to where I am reading</button>
   </div>
@@ -595,11 +599,16 @@ function pageText(items) {
         else if (lineX != null && it.transform[4] > lineX + size * 1.2 && /[.!?…:؟"”]\s*$/.test(text)) para = true;
       }
     }
-    if (text && newLine && /[A-Za-z]-$/.test(text) && /^[a-z]/.test(str)) text = text.slice(0, -1);
+    if (text && newLine && /[A-Za-z]-$/.test(text) && /^[a-z]/.test(str)) {
+      text = text.slice(0, -1);
+      const lm = marks[marks.length - 1];
+      if (lm) lm.len = Math.max(0, lm.len - 1);
+    }
     else if (text && para) text = text.replace(/ $/, '') + '\n';
     else if (text && gap && !/\s$/.test(text)) text += ' ';
     if (newLine || !prev) lineX = it.transform[4];
-    marks.push({ offset: text.length, x: it.transform[4], y: it.transform[5] });
+    const upright = Math.abs(it.transform[1]) < 0.01 && Math.abs(it.transform[2]) < 0.01;
+    marks.push({ offset: text.length, len: str.length, x: it.transform[4], y: it.transform[5], w: upright ? (it.width || 0) : 0, h: it.height || size });
     text += str;
     prev = it; prevEOL = !!it.hasEOL;
   }
@@ -656,6 +665,28 @@ function chunkRange(text, r) {
 
 /* pages: [{ text, marks, page }] → sentences. Pages are read as one text, so a sentence
    that runs onto the next page stays whole (it belongs to the page it starts on). */
+/* Boxes (PDF units) covering text from global offset gs to ge. a/b say which
+   characters of the sentence each box holds, so a single word can be found later. */
+const r1 = v => Math.round(v * 10) / 10;
+function segsFor(gs, ge, pages, starts, fromPage) {
+  const segs = [];
+  for (let pj = fromPage; pj < pages.length; pj++) {
+    const ps = starts[pj], pe = ps + pages[pj].text.length;
+    if (ps >= ge) break;
+    if (pe <= gs) continue;
+    const ls = Math.max(gs, ps) - ps, le = Math.min(ge, pe) - ps;
+    for (const m of pages[pj].marks || []) {
+      if (!m.len || !m.w) continue;
+      const ms = m.offset, me = m.offset + m.len;
+      if (ms >= le) break;
+      if (me <= ls) continue;
+      const a = Math.max(ls, ms), b = Math.min(le, me);
+      segs.push({ p: pages[pj].page, x: r1(m.x + m.w * (a - ms) / m.len), y: r1(m.y), w: r1(m.w * (b - a) / m.len), h: r1(m.h), a: a + ps - gs, b: b + ps - gs });
+    }
+  }
+  return segs;
+}
+
 function buildSentences(pages) {
   let full = '';
   const starts = [];
@@ -685,6 +716,7 @@ function buildSentences(pages) {
         x: mark ? mark.x : null, y: mark ? mark.y : null,
         para: startsPara && !used, words: text.split(' ').length
       });
+      if (pages[pi].page != null) out[out.length - 1].segs = segsFor(at, at + text.length, pages, starts, pi);
       used = true;
     });
     pendingPara = startsPara && !used;
@@ -900,6 +932,7 @@ async function setView(v) {
       if (sentences.length) setView('text');
       return;
     }
+    await ensureSegs();
     shownKey = null;
     await renderPage(sentences.length ? sentences[idx].page : currentPage);
     updateUI({ scroll: 'instant' });
@@ -923,7 +956,7 @@ async function ensurePdfDoc() {
 /* ─────────── PAGE VIEW ───────────
    Renders run one at a time; if more requests arrive meanwhile, only the latest is drawn. */
 let renderChain = Promise.resolve();
-let renderWanted = null, shownKey = null, shownPage = 0, shownViewport = null;
+let renderWanted = null, shownKey = null, shownPage = 0, shownViewport = null, cssViewport = null;
 
 function renderPage(n) {
   if (!pdfDoc) return Promise.resolve();
@@ -951,7 +984,8 @@ async function doRender() {
   canvas.style.width = Math.floor(base.width * cssScale) + 'px';
   canvas.style.height = Math.floor(base.height * cssScale) + 'px';
   await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
-  shownKey = key; shownPage = n; shownViewport = vp;
+  shownKey = key; shownPage = n; shownViewport = vp; cssViewport = page.getViewport({ scale: cssScale });
+  drawPageHighlight();
 }
 
 function scrollPageToSentence(s, behavior) {
@@ -985,6 +1019,54 @@ function setActive(i) {
   if (spans[i]) spans[i].classList.add('on');
 }
 
+/* Highlight the sentence (soft) and the spoken word (solid) on the real PDF page */
+let pageWord = null;   // { i, ci, len }
+function drawPageHighlight() {
+  const layer = $('hlLayer');
+  layer.textContent = '';
+  if (view !== 'page' || !cssViewport || !sentences.length) return;
+  const s = sentences[idx];
+  if (!s.segs) return;
+  const box = (seg, cls) => {
+    const [x1, y1, x2, y2] = cssViewport.convertToViewportRectangle([seg.x, seg.y - seg.h * 0.25, seg.x + seg.w, seg.y + seg.h * 0.95]);
+    const d = document.createElement('div');
+    d.className = cls;
+    d.style.left = Math.min(x1, x2) + 'px'; d.style.top = Math.min(y1, y2) + 'px';
+    d.style.width = Math.abs(x2 - x1) + 'px'; d.style.height = Math.abs(y2 - y1) + 'px';
+    layer.appendChild(d);
+  };
+  for (const seg of s.segs) if (seg.p === shownPage) box(seg, 'hl-s');
+  if (pageWord && pageWord.i === idx) {
+    for (const seg of s.segs) {
+      if (seg.p !== shownPage) continue;
+      const a = Math.max(pageWord.ci, seg.a), b = Math.min(pageWord.ci + pageWord.len, seg.b);
+      if (b <= a) continue;
+      const span = seg.b - seg.a;
+      box(Object.assign({}, seg, { x: seg.x + seg.w * (a - seg.a) / span, w: seg.w * (b - a) / span }), 'hl-w');
+    }
+  }
+}
+
+/* PDFs saved before page highlighting existed: work out the boxes once */
+async function ensureSegs() {
+  if (!sentences.length || sentences[0].segs || !pdfDoc || pdfDocId !== doc.id) return;
+  showLoading(10, 'Preparing highlights on the page…');
+  try {
+    const pages = [];
+    for (let i = 1; i <= pdfDoc.numPages; i++) {
+      showLoading(10 + Math.round((i / pdfDoc.numPages) * 85), `Preparing page ${i} of ${pdfDoc.numPages}…`);
+      const tc = await (await pdfDoc.getPage(i)).getTextContent();
+      pages.push(Object.assign(pageText(tc.items), { page: i }));
+    }
+    const fresh = buildSentences(pages);
+    if (fresh.length === sentences.length) {
+      fresh.forEach((f, k) => { sentences[k].segs = f.segs; });
+      await docsDB.put(doc);
+    }
+  } catch (e) { console.warn('Could not prepare page highlights:', e); }
+  hideLoading();
+}
+
 function markWord(i, charIndex, charLength) {
   const t = sentences[i] && sentences[i].text;
   if (!t || charIndex == null || charIndex < 0 || charIndex >= t.length) return;
@@ -992,6 +1074,8 @@ function markWord(i, charIndex, charLength) {
   if (!len) { const m = t.slice(charIndex).match(/^\S+/); len = m ? m[0].length : 1; }
   const parts = [t.slice(0, charIndex), t.slice(charIndex, charIndex + len), t.slice(charIndex + len)];
   if (activeIdx === i && spans[i]) fillMarked(spans[i], parts, false);
+  pageWord = { i, ci: charIndex, len };
+  if (view === 'page' && i === idx) drawPageHighlight();
   if (handsOpen && i === idx) fillMarked($('handsText'), parts, true);
 }
 
@@ -1035,8 +1119,10 @@ function updateUI(opt = {}) {
     if (opt.scroll && !followPaused && settings.follow) scrollToActive(behavior);
   } else if (view === 'page' && pdfDoc) {
     const changed = s.page !== currentPage;
+    if (!pageWord || pageWord.i !== idx) pageWord = null;
     (changed ? renderPage(s.page) : renderChain).then(() => {
       if (sentences[idx] !== s) return;
+      drawPageHighlight();
       if (changed && (!settings.follow || followPaused)) $('pageScroll').scrollTop = 0;
       if (opt.scroll && !followPaused && settings.follow) scrollPageToSentence(s, behavior);
     });
