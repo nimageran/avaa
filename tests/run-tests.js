@@ -19,25 +19,29 @@ const fakeSpeech = () => {
     { name: 'Dariush', lang: 'fa-IR', voiceURI: 'dar', default: false, localService: true },
     { name: 'Anna', lang: 'de-DE', voiceURI: 'anna', default: false, localService: true },
   ];
-  let cur = null, timers = [];
+  let cur = null, timers = [], queue = [];
   window.SpeechSynthesisUtterance = function (text) { this.text = text; };
   const clear = () => { timers.forEach(clearTimeout); timers = []; };
   const synth = {
     paused: false, onvoiceschanged: null,
     getVoices: () => voices,
     speak(u) {
-      if (cur) return;
+      if (cur) { queue.push(u); return; }    // like real engines: later sentences wait their turn
       cur = u;
+      if (u.onstart) setTimeout(() => cur === u && u.onstart({}), 0);
       window.__spoken.push({ text: u.text, voice: u.voice ? u.voice.name : null, rate: u.rate });
       const words = [...u.text.matchAll(/\S+/g)];
       const step = window.__wordMs || 8;
       words.forEach((m, k) => timers.push(setTimeout(() => { if (cur === u && u.onboundary) u.onboundary({ name: 'word', charIndex: m.index }); }, k * step)));
-      timers.push(setTimeout(() => { if (cur !== u) return; cur = null; clear(); u.onend && u.onend({}); }, Math.max(40, words.length * step + 10)));
+      timers.push(setTimeout(() => { if (cur !== u) return; cur = null; clear(); u.onend && u.onend({}); const n = queue.shift(); if (n) synth.speak(n); }, Math.max(40, words.length * step + 10)));
     },
-    cancel() { clear(); const x = cur; cur = null; if (x && x.onend) x.onend({}); },   // Safari behaviour
+    cancel() { clear(); queue = []; const x = cur; cur = null; if (x && x.onend) x.onend({}); },   // Safari behaviour
     pause() {}, resume() {},
   };
   Object.defineProperty(window, 'speechSynthesis', { value: synth, configurable: true });
+  window.__wake = 0;
+  Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: {
+    request: async () => { window.__wake++; return { release: async () => {}, addEventListener() {} }; } } });
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
     readText: async () => { if (window.__clipDenied) throw new Error('denied'); return window.__clip || ''; },
     writeText: async v => { window.__clip = v; } } });
@@ -103,6 +107,7 @@ const fakeSpeech = () => {
   await page.waitForTimeout(150);
   ok(await ev(() => !!document.querySelector('#textInner .s.on mark')), 'spoken word is highlighted');
   ok(await ev(() => isPlaying) && (await ev(() => __spoken.length)) >= 1, 'Listen starts reading right away');
+  ok(await ev(() => __wake === 0), 'just listening does not keep the screen on');
   await shot('2-reader-text');
 
   await page.click('#speedBtn');
@@ -116,6 +121,7 @@ const fakeSpeech = () => {
   await ev(() => { window.__wordMs = 400; });
   await page.click('#handsBtn');
   ok(await page.isVisible('#hands'), 'hands-free opens');
+  ok(await ev(() => __wake > 0), 'hands-free mode keeps the screen on');
   await ev(() => goToSentence(1));
   await page.waitForTimeout(100);
   await shot('3-hands-free');
@@ -180,6 +186,26 @@ const fakeSpeech = () => {
   const jumps = ids.filter((v, k) => k > 0 && (v - ids[k - 1] > 1 || v < ids[k - 1]));
   console.log('  spoken order: ' + ids.join(','));
   ok(jumps.length === 0 && ids[ids.length - 1] === pdfSents.length - 1 && !(await ev(() => isPlaying)), 'no skipped/doubled sentences; stops at the end');
+
+  // phone locks while reading: the rest is handed to the speech engine at once
+  const setHidden = h => ev(h => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => h ? 'hidden' : 'visible' }); document.dispatchEvent(new Event('visibilitychange')); }, h);
+  await ev(() => { __spoken.length = 0; goToSentence(2, true); });
+  await page.waitForTimeout(30);
+  await setHidden(true);
+  await page.waitForTimeout(40);
+  const queued = await ev(() => background ? background.utts.length : 0);
+  ok(queued === (await ev(() => sentences.length - 2)), 'on lock, all the rest is queued for the speech engine (' + queued + ')');
+  await page.waitForTimeout(500);
+  const bgIdx = await ev(() => idx);
+  ok(bgIdx > 3, 'reading continues while locked, now at sentence ' + bgIdx);
+  await setHidden(false);
+  await page.waitForTimeout(30);
+  ok(await ev(() => background === null && isPlaying), 'unlocking returns to normal reading');
+  const sp = await ev(() => __spoken.map(s => s.text));
+  const sIds = sp.map(x => pdfSents.indexOf(x));
+  ok(sIds.every((v, k) => k === 0 || v >= sIds[k - 1]) && sIds[sIds.length - 1] === bgIdx, 'no going backwards; resumes from the sentence being read: ' + sIds.join(','));
+  await ev(() => { if (isPlaying) togglePlay(); });
+  ok(!(await ev(() => isPlaying)) && await ev(() => background === null), 'pause works after unlocking');
 
   // page view
   await page.click('#viewSwitch [data-view="page"]');

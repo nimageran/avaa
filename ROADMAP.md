@@ -5,7 +5,7 @@ Ordered by value. Nothing here needs an API key or a paid service.
 ## First: test on a real iPhone
 - Does the word highlighting keep up with the voice?
 - Does the screen stay on in hands-free mode?
-- What happens when the screen locks?
+- Lock the phone while it reads: does it keep reading? (Avaa hands the rest of the text to the phone's voice at that moment. If Safari still stops it, the AI voices below are the reliable fix.)
 
 ## Big
 1. **Natural AI voices on the device** (Kokoro or Piper, free and offline after a one-time download of about 80–300 MB). Much better sound, and because they make real audio they also allow:

@@ -9,6 +9,7 @@ A read-aloud tool: paste any text or open a book, and it reads it to you while h
 - Shows the text in large type, tints the sentence being read and highlights each word as it is spoken
 - Tap any sentence to read from there; for PDFs, switch to the original pages and watch the highlighter move across the real page
 - **Hands-free mode** for the car or the kitchen: one huge sentence, tap anywhere to pause, swipe to skip, and the screen stays on
+- Lets the phone lock while it reads, and tries to keep reading with the screen off (to be confirmed on iPhone)
 - Big controls, a one-tap speed button and time left
 - Six themes: Auto, Light, Dark, and three glowing neon themes (Synthwave, Circuit, Arcade)
 - Everything you open is kept in **Continue listening** with your place, bookmarks and settings (saved in your browser only)

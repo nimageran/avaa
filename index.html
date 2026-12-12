@@ -1218,13 +1218,14 @@ function setPlaying(on) {
   $('playIcon').setAttribute('href', on ? '#i-pause' : '#i-play');
   $('playBtn').setAttribute('aria-label', on ? 'Pause' : 'Play');
   $('handsState').textContent = on ? 'Reading' : 'Paused';
-  keepAwake(on || handsOpen);
+  keepAwake(handsOpen);
   if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = on ? 'playing' : 'paused'; } catch (e) {} }
 }
 
 /* Stop speech and make every pending callback from it stale */
 function stopSpeech() {
   speakGen++;
+  background = null;
   clearTimeout(readingTimeout); readingTimeout = null;
   try { if (synth) synth.cancel(); } catch (e) {}
 }
@@ -1291,7 +1292,7 @@ function setRate(r, restart = true) {
   if (restart && isPlaying) speakCurrent();
 }
 
-/* Keep the screen on while reading or in hands-free mode */
+/* Keep the screen on in hands-free mode only; while just listening the phone may lock */
 let wakeLock = null;
 async function keepAwake(on) {
   try {
@@ -1303,9 +1304,45 @@ async function keepAwake(on) {
     }
   } catch (e) { /* not allowed here; ignore */ }
 }
+/* Keep reading when the phone locks or you switch apps.
+   While the page is hidden, Safari pauses it, so it cannot hand over the next sentence.
+   So at that moment the next sentences are all given to the phone's speech engine at
+   once; it reads them by itself. When you come back, normal reading takes over again
+   from the sentence being read. */
+const BACKGROUND_AHEAD = 400;
+let background = null;     // { gen, utts }
+function startBackgroundReading() {
+  if (!isPlaying || !synth || background || !sentences.length) return;
+  stopSpeech();
+  const gen = speakGen;
+  const v = currentVoice();
+  const from = idx, to = Math.min(sentences.length, from + BACKGROUND_AHEAD);
+  const utts = [];
+  for (let k = from; k < to; k++) {
+    const u = new SpeechSynthesisUtterance(sentences[k].text);
+    u.rate = settings.rate;
+    if (v) { u.voice = v; u.lang = v.lang; } else if (doc && doc.lang === 'fa') u.lang = 'fa-IR';
+    u.onstart = () => { if (gen === speakGen) { idx = k; saveProgress(); } };
+    if (k === to - 1) u.onend = () => {
+      if (gen !== speakGen || !isPlaying) return;
+      if (to >= sentences.length) { background = null; setPlaying(false); saveProgress(); }
+      else { idx = to; background = null; startBackgroundReading(); }   // runs only if the page is awake
+    };
+    utts.push(u);
+  }
+  background = { gen, utts };      // references kept so the browser does not drop them
+  utts.forEach(u => synth.speak(u));
+}
+function endBackgroundReading() {
+  if (!background) return;
+  const wasCurrent = background.gen === speakGen;
+  background = null;
+  if (wasCurrent && isPlaying) speakCurrent();      // back to normal, from the sentence being read
+  else updateUI({ scroll: 'instant' });
+}
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && (isPlaying || handsOpen)) keepAwake(true);
-  if (document.visibilityState === 'hidden') saveProgress();
+  if (document.visibilityState === 'hidden') { saveProgress(); startBackgroundReading(); }
+  else { if (handsOpen) keepAwake(true); endBackgroundReading(); }
 });
 
 if ('mediaSession' in navigator) {
@@ -1340,7 +1377,7 @@ function closeHands() {
   handsOpen = false;
   $('hands').hidden = true;
   clearInterval(handsClock);
-  keepAwake(isPlaying);
+  keepAwake(false);
   $('handsBtn').focus();
 }
 (() => {
