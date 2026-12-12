@@ -1,6 +1,6 @@
-# My Reading Assistant
+# Avaa (آوا)
 
-A PDF reader that reads books aloud, sentence by sentence, and shows the page and the sentence being read. It runs entirely in the browser: no account, no server, no API keys.
+A read-aloud tool: paste any text or open a book, and it reads it to you while highlighting each word. Made for listening on the phone, in the car or while your hands are busy. It runs entirely in the browser: no account, no server, no API keys.
 
 **Open it:** https://nimageran.github.io/my-reading-assistant/
 
@@ -18,4 +18,5 @@ A PDF reader that reads books aloud, sentence by sentence, and shows the page an
 | Path | What it is |
 |---|---|
 | `index.html` | The whole tool, in one file. |
+| `apple-touch-icon.png`, `icon.svg` | The app icon (iPhone home screen and browser tab). |
 | `tests/` | Browser tests with sample files: `cd tests && npm install && npm test` (needs Playwright with Chromium). Add `--shots` to save screenshots. |

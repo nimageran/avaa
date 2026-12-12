@@ -4,7 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#F2F4F6" id="themeColor">
-<title>Read aloud</title>
+<title>Avaa</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<meta name="apple-mobile-web-app-title" content="Avaa">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Literata:opsz,wght@7..72,400;7..72,600&family=Vazirmatn:wght@400;600&display=swap" rel="stylesheet">
@@ -90,6 +93,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
   max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px;
   padding: max(24px, env(safe-area-inset-top)) 20px max(40px, env(safe-area-inset-bottom));
 }
+.brand { font-weight: 700; font-size: 1.05rem; display: inline-flex; gap: 8px; align-items: baseline; }
+.brand span { font-family: 'Vazirmatn', var(--ui); font-weight: 600; color: var(--muted); }
+.brand::before { content: ""; width: 14px; height: 14px; border-radius: 4px; background: var(--marker); box-shadow: var(--glow); align-self: center; }
 .home-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .home h1 {
   font-family: var(--read); font-weight: 600; font-size: clamp(1.75rem, 6.5vw, 2.3rem);
@@ -311,7 +317,10 @@ mark {
 <!-- ═════════ HOME ═════════ -->
 <main id="home" class="home">
   <div class="home-top">
-    <h1><label for="pasteBox">What should I read to you?</label></h1>
+    <div>
+      <p class="brand">Avaa <span lang="fa" dir="rtl">آوا</span></p>
+      <h1><label for="pasteBox">What should I read to you?</label></h1>
+    </div>
     <button class="icon-btn" data-sheet="settings" aria-label="Settings"><svg class="ic"><use href="#i-sliders"/></svg></button>
   </div>
 
@@ -822,7 +831,7 @@ function startReader(d, autoplay) {
   if (pdfDoc && pdfDocId !== d.id) { pdfDoc.destroy(); pdfDoc = null; pdfDocId = null; }
 
   $('docTitle').textContent = d.title;
-  document.title = d.title + ' – Read aloud';
+  document.title = d.title + ' – Avaa';
   $('scrubber').max = Math.max(0, sentences.length - 1);
   renderText();
   $('viewSwitch').hidden = !(d.kind === 'pdf' && (d.pdf || pdfDocId === d.id));
@@ -840,7 +849,7 @@ function goHome() {
   closeSheets();
   $('reader').hidden = true; $('home').hidden = false;
   $('toast').hidden = true;
-  document.title = 'Read aloud';
+  document.title = 'Avaa';
   renderHome();
 }
 
