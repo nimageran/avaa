@@ -14,7 +14,6 @@ Ordered by value. Nothing here needs an API key or a paid service.
 2. **Works offline**: make it an installable app that opens without internet (fonts, PDF and Word readers stored on the phone).
 
 ## Quick wins
-3. **Paste & Listen** in one tap.
 4. **Sleep timer**: stop after 15 / 30 / 60 minutes or at the end of the chapter.
 5. **iPhone Shortcut "Read with Avaa"**: select text in any app, Share, and Avaa opens and starts reading.
 6. **Backup**: export and import the library and bookmarks as a file.
@@ -24,7 +23,7 @@ Ordered by value. Nothing here needs an API key or a paid service.
 8. **Copy for AI** button: copies the selection with a ready instruction (summarize, translate to Persian) to paste into the Claude or ChatGPT app.
 
 ## Done
-- Paste text or open PDF, Word and text files; Continue listening with saved place and bookmarks
+- Paste & listen in one tap; paste text or open PDF, Word and text files; Continue listening with saved place and bookmarks
 - Text view with the spoken word highlighted; tap a sentence to read from there
 - Highlighter on the real PDF page in Page view
 - Hands-free mode; big controls; speed button; time left

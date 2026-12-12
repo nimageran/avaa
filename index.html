@@ -331,8 +331,8 @@ mark {
   <div class="compose">
     <textarea id="pasteBox" placeholder="Paste or type any text here"></textarea>
     <div class="compose-actions">
-      <button class="btn btn-quiet" id="pasteBtn"><svg class="ic"><use href="#i-paste"/></svg>Paste</button>
-      <button class="btn btn-primary" id="listenBtn"><svg class="ic solid"><use href="#i-play"/></svg>Listen</button>
+      <button class="btn btn-primary" id="pasteBtn"><svg class="ic"><use href="#i-paste"/></svg>Paste &amp; listen</button>
+      <button class="btn btn-quiet" id="listenBtn"><svg class="ic solid"><use href="#i-play"/></svg>Listen</button>
     </div>
   </div>
 
@@ -1515,19 +1515,40 @@ function renderHome() {
   });
 }
 
+/* iPhone only lets a page start speaking right after a tap. Reading the clipboard
+   and saving take a moment, so speak a silent, empty sentence during the tap. */
+function unlockSpeech() {
+  if (!synth) return;
+  try { const u = new SpeechSynthesisUtterance(''); u.volume = 0; synth.speak(u); } catch (e) {}
+}
+
+/* The yellow button is the one you most likely want: Paste & listen when the
+   box is empty, Listen when you have typed or pasted something into it. */
+function updateComposeButtons() {
+  const hasText = $('pasteBox').value.trim().length > 0;
+  $('listenBtn').classList.toggle('btn-primary', hasText);
+  $('listenBtn').classList.toggle('btn-quiet', !hasText);
+  $('pasteBtn').classList.toggle('btn-primary', !hasText);
+  $('pasteBtn').classList.toggle('btn-quiet', hasText);
+}
+$('pasteBox').addEventListener('input', updateComposeButtons);
+
 $('listenBtn').addEventListener('click', async () => {
-  if (await openText($('pasteBox').value, { autoplay: true })) $('pasteBox').value = '';
+  unlockSpeech();
+  if (await openText($('pasteBox').value, { autoplay: true })) { $('pasteBox').value = ''; updateComposeButtons(); }
 });
 $('pasteBtn').addEventListener('click', async () => {
+  unlockSpeech();
+  let t = '';
   try {
-    const t = await navigator.clipboard.readText();
-    if (!t) { toast('The clipboard is empty.'); return; }
-    $('pasteBox').value = t;
-    showHomeError('');
+    t = await navigator.clipboard.readText();
   } catch (e) {
     $('pasteBox').focus();
-    toast('Long-press in the box and choose Paste.');
+    toast('Long-press in the box, choose Paste, then tap Listen.');
+    return;
   }
+  if (!t || !t.trim()) { toast('The clipboard is empty. Copy some text first.'); return; }
+  await openText(t, { autoplay: true });
 });
 $('openFileBtn').addEventListener('click', () => $('fileInput').click());
 $('fileInput').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) openFile(f); });
@@ -1604,6 +1625,7 @@ setRate(settings.rate, false);
 setFollow(settings.follow);
 loadVoices();
 renderHome();
+updateComposeButtons();
 if (!synth) showHomeError('This browser can’t read aloud. Try Safari, Chrome or Edge.');
 </script>
 </body>

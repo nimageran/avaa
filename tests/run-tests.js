@@ -38,6 +38,9 @@ const fakeSpeech = () => {
     pause() {}, resume() {},
   };
   Object.defineProperty(window, 'speechSynthesis', { value: synth, configurable: true });
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+    readText: async () => { if (window.__clipDenied) throw new Error('denied'); return window.__clip || ''; },
+    writeText: async v => { window.__clip = v; } } });
 };
 
 (async () => {
@@ -68,6 +71,25 @@ const fakeSpeech = () => {
   // ── Pasted text ──
   await page.click('#listenBtn');
   ok(/no text/i.test(await page.textContent('#homeError')), 'empty paste shows a clear message');
+
+  // Paste & listen
+  ok(await ev(() => document.getElementById('pasteBtn').classList.contains('btn-primary')), 'Paste & listen is the main button when the box is empty');
+  await page.fill('#pasteBox', 'x');
+  ok(await ev(() => document.getElementById('listenBtn').classList.contains('btn-primary')), 'Listen becomes the main button once the box has text');
+  await page.fill('#pasteBox', '');
+  await page.click('#pasteBtn');
+  ok(/clipboard is empty/i.test(await page.textContent('#toast')), 'empty clipboard explains what to do');
+  await ev(() => { window.__clipDenied = true; });
+  await page.click('#pasteBtn');
+  ok(/long-press/i.test(await page.textContent('#toast')) && await ev(() => document.activeElement.id === 'pasteBox'), 'blocked clipboard falls back to the box');
+  await ev(() => { window.__clipDenied = false; window.__clip = 'Copied from somewhere else. It should start reading at once.'; });
+  await page.click('#pasteBtn');
+  await readerOpen();
+  await page.waitForTimeout(60);
+  ok(await ev(() => sentences.length === 2 && isPlaying && __spoken.some(s => s.text === 'Copied from somewhere else.')), 'one tap pastes and starts reading');
+  await ev(() => { if (isPlaying) togglePlay(); });
+  await page.click('#homeBtn');
+  await ev(() => forget(library()[0].id));
 
   const pasted = 'This line was wrapped\nin the middle of a sentence. Here is another one!\n\nA second paragraph starts here. It has two sentences.';
   await ev(() => { window.__wordMs = 40; });
