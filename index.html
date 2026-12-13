@@ -583,6 +583,9 @@ async function pump() {
   if (busy) return;
   busy = true;
   while (queue.length) {
+    // let waiting messages in first (skip these, do this one first): the voice math never pauses on its own
+    await new Promise(r => setTimeout(r, 0));
+    if (!queue.length) break;
     const job = queue.shift();
     try {
       const { pcm, rate } = await generate(job);
@@ -634,6 +637,9 @@ async function pump() {
   if (busy) return;
   busy = true;
   while (queue.length) {
+    // let waiting messages in first (skip these, do this one first): the voice math never pauses on its own
+    await new Promise(r => setTimeout(r, 0));
+    if (!queue.length) break;
     const job = queue.shift();
     try {
       const { pcm, rate } = await generate(job);
@@ -657,7 +663,7 @@ onmessage = e => {
 <script>
 'use strict';
 /* Change both on every update, so the version in Settings shows whether the phone has the new one */
-const APP_VERSION = '1.4';
+const APP_VERSION = '1.5';
 const APP_UPDATED = '2026-12-13';
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 const MAMMOTH = 'https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js';
