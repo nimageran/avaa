@@ -372,6 +372,7 @@ mark {
   <header class="reader-head">
     <button class="icon-btn" id="homeBtn" aria-label="Back to home"><svg class="ic"><use href="#i-back"/></svg></button>
     <h1 id="docTitle"></h1>
+    <button class="icon-btn" id="readerPasteBtn" aria-label="Paste new text and listen"><svg class="ic"><use href="#i-paste"/></svg></button>
     <div class="seg" id="viewSwitch" role="group" aria-label="View" hidden>
       <button data-view="text" aria-pressed="true">Text</button>
       <button data-view="page" aria-pressed="false">Page</button>
@@ -663,7 +664,7 @@ onmessage = e => {
 <script>
 'use strict';
 /* Change both on every update, so the version in Settings shows whether the phone has the new one */
-const APP_VERSION = '1.5';
+const APP_VERSION = '1.6';
 const APP_UPDATED = '2026-12-13';
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 const MAMMOTH = 'https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js';
@@ -699,7 +700,7 @@ const store = {
 
 const settings = Object.assign({
   theme: 'auto', rate: 1, pauseMs: 250, textSize: 20, follow: true, voice: null, voiceFa: null,
-  engine: 'piper', piperVoice: 'en_US-hfc_female-medium', piperVoiceFa: 'fa_IR-amir-medium', kokoroVoice: 'af_heart'
+  pdfView: 'page', engine: 'piper', piperVoice: 'en_US-hfc_female-medium', piperVoiceFa: 'fa_IR-amir-medium', kokoroVoice: 'af_heart'
 }, store.get('settings', {}));
 const THEMES = ['auto', 'light', 'dark', 'synthwave', 'circuit', 'arcade'];
 if (!THEMES.includes(settings.theme)) settings.theme = 'auto';
@@ -1063,6 +1064,7 @@ function startReader(d, autoplay) {
   sentences.forEach(s => { wordsBefore.push(totalWords); totalWords += s.words; });
   const p = store.get('progress:' + d.id, null);
   idx = p && p.idx >= 0 && p.idx < sentences.length ? p.idx : 0;
+  if (autoplay && idx === sentences.length - 1) idx = 0;      // finished last time: start again from the top
   bookmarks = p && Array.isArray(p.bookmarks) ? p.bookmarks.filter(b => b.sentIdx < sentences.length) : [];
   if (pdfDoc && pdfDocId !== d.id) { pdfDoc.destroy(); pdfDoc = null; pdfDocId = null; }
 
@@ -1075,7 +1077,8 @@ function startReader(d, autoplay) {
   followPaused = false; activeIdx = -1;
   updateVoiceUI();
   if (d.lang === 'fa' && activeVoice().engine === 'system' && !currentVoice()) toast('This text looks Persian, but this device has no Persian voice.');
-  setView(!sentences.length && d.kind === 'pdf' ? 'page' : 'text');
+  // PDFs open on the real page (or as text, if that is what you chose last time)
+  setView(d.kind === 'pdf' && (!sentences.length || (settings.pdfView === 'page' && !$('viewSwitch').hidden)) ? 'page' : 'text');
   if ('mediaSession' in navigator && window.MediaMetadata) {
     try { navigator.mediaSession.metadata = new MediaMetadata({ title: d.title, artist: 'Avaa', artwork: [{ src: 'apple-touch-icon.png', sizes: '180x180', type: 'image/png' }] }); } catch (e) {}
   }
@@ -2067,19 +2070,23 @@ $('listenBtn').addEventListener('click', async () => {
   unlockSpeech();
   if (await openText($('pasteBox').value, { autoplay: true })) { $('pasteBox').value = ''; updateComposeButtons(); }
 });
-$('pasteBtn').addEventListener('click', async () => {
+/* Paste & listen: on the home screen, or from the reader to swap to new text in one tap */
+async function pasteAndListen() {
   unlockSpeech();
   let t = '';
   try {
     t = await navigator.clipboard.readText();
   } catch (e) {
+    if (!$('reader').hidden) goHome();
     $('pasteBox').focus();
     toast('Long-press in the box, choose Paste, then tap Listen.');
     return;
   }
   if (!t || !t.trim()) { toast('The clipboard is empty. Copy some text first.'); return; }
-  await openText(t, { autoplay: true });
-});
+  if (!(await openText(t, { autoplay: true })) && !$('reader').hidden) toast('There is nothing to read in what you copied.');
+}
+$('pasteBtn').addEventListener('click', pasteAndListen);
+$('readerPasteBtn').addEventListener('click', pasteAndListen);
 $('openFileBtn').addEventListener('click', () => $('fileInput').click());
 $('fileInput').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) openFile(f); });
 (() => {
@@ -2105,7 +2112,10 @@ $('handsExit').addEventListener('click', closeHands);
 $('bookmarkBtn').addEventListener('click', addBookmark);
 $('prevPageBtn').addEventListener('click', () => jumpToPage(currentPage - 1));
 $('nextPageBtn').addEventListener('click', () => jumpToPage(currentPage + 1));
-document.querySelectorAll('#viewSwitch button').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
+document.querySelectorAll('#viewSwitch button').forEach(b => b.addEventListener('click', () => {
+  settings.pdfView = b.dataset.view; saveSettings();       // remembered for the next PDF
+  setView(b.dataset.view);
+}));
 
 // While dragging the bar: show where you would land. On release: go there.
 $('scrubber').addEventListener('input', e => {

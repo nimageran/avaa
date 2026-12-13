@@ -198,6 +198,17 @@ const fakeSpeech = () => {
   await page.click('#speedBtn');
   ok((await page.textContent('#speedBtn')) === '1.25×' && await ev(() => settings.rate === 1.25), 'speed button cycles 1× → 1.25×');
 
+  // swap to new copied text straight from the reader
+  await ev(() => { window.__clip = 'Something new to read. It replaces the old text.'; });
+  await page.click('#readerPasteBtn');
+  await page.waitForTimeout(100);
+  ok(await ev(() => sentences[0].text === 'Something new to read.' && isPlaying && !document.getElementById('reader').hidden), 'paste button in the reader swaps to the new text and reads it');
+  await page.click('#homeBtn');
+  await ev(() => forget(library()[0].id));
+  await page.fill('#pasteBox', pasted);
+  await page.click('#listenBtn');
+  await readerOpen();
+
   // tap a sentence to read from there
   await page.click('#textInner .s[data-i="3"]');
   ok(await ev(() => idx === 3 && isPlaying), 'tapping a sentence reads from there');
@@ -258,6 +269,9 @@ const fakeSpeech = () => {
   ok(sents.every(s => s.length < 300 + 8), 'long sentence chunked');
   ok(await page.isVisible('#viewSwitch'), 'Text/Page switch shown for PDF');
   ok((await page.$$('.page-label')).length === 3, 'page labels in text view');
+  await page.waitForTimeout(600);
+  ok(await ev(() => view === 'page' && document.getElementById('pdfCanvas').width > 300), 'a PDF opens on its real page by default');
+  await ev(() => setView('text'));
 
   // Safari-like cancel: no skipped or doubled sentences
   await ev(() => { settings.pauseMs = 0; goToSentence(0, true); });
@@ -410,6 +424,14 @@ const fakeSpeech = () => {
   await page.click('#viewSwitch [data-view="page"]');
   await page.waitForTimeout(800);
   ok(await ev(() => view === 'page' && document.getElementById('pdfCanvas').width > 300), 'saved PDF pages open without picking the file again');
+  await page.click('#viewSwitch [data-view="text"]');
+  await page.click('#homeBtn');
+  await page.click('.recent-open >> nth=0');
+  await page.click('#homeBtn');
+  await page.click('.recent-open >> nth=1');
+  await readerOpen();
+  await page.waitForTimeout(300);
+  ok(await ev(() => view === 'text' && settings.pdfView === 'text'), 'choosing Text for a PDF is remembered');
 
   ok(errors.length === 0, 'no page errors ' + JSON.stringify(errors));
   await browser.close();

@@ -7,7 +7,8 @@ A read-aloud tool: paste any text or open a book, and it reads it to you while h
 ## What it does
 - **Paste & listen** in one tap: copy text anywhere, open Avaa, tap once and it starts reading. Or type/paste into the box, or **open a file**: PDF, Word (.docx) or text
 - Shows the text in large type, tints the sentence being read and highlights each word as it is spoken
-- Tap any sentence to read from there; for PDFs, switch to the original pages and watch the highlighter move across the real page
+- Copied something new while listening? The paste button at the top of the reader swaps to it and reads it, in one tap
+- Tap any sentence to read from there; PDFs open on their real pages with the highlighter moving across them (switch to Text for large type; Avaa remembers your choice)
 - **Hands-free mode** for the car or the kitchen: one huge sentence, tap anywhere to pause, swipe to skip, and the screen stays on
 - Big controls, a one-tap speed button and time left
 - Six themes: Auto, Light, Dark, and three glowing neon themes (Synthwave, Circuit, Arcade)
