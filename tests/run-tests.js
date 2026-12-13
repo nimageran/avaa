@@ -142,7 +142,12 @@ const fakeSpeech = () => {
   ok(await ev(() => __aiCalls[__aiCalls.length - 1].engine === 'kokoro' && __aiCalls[__aiCalls.length - 1].voice === 'af_heart'), 'English text reads with Kokoro');
   await ev(() => { window.__aiFail = 'kokoro'; aiClear(); goToSentence(0, true); });
   await page.waitForTimeout(200);
-  ok(await ev(() => __spoken.some(x => x.text) && isPlaying) && /phone’s voice/.test(await page.textContent('#toast')), 'if the natural voice cannot load, the phone voice takes over');
+  ok(await ev(() => __aiCalls[__aiCalls.length - 1].engine === 'piper' && isPlaying) && /Kokoro could not start \(offline\)\. Reading with Piper/.test(await page.textContent('#toast')),
+    'if Kokoro cannot start, Piper takes over and the reason is shown');
+  await ev(() => { window.__aiFail = 'piper'; aiClear(); goToSentence(0, true); });
+  await page.waitForTimeout(200);
+  ok(await ev(() => __spoken.some(x => x.text) && isPlaying) && /phone’s voice/.test(await page.textContent('#toast')), 'if Piper cannot start either, the phone voice takes over');
+  await ev(() => { aiFailed.kokoro = aiFailed.piper = false; });
   await ev(() => { window.__aiFail = null; if (isPlaying) togglePlay(); });
   await page.click('.player-extra [data-sheet="settings"]');
   await page.click('[data-engine="system"]');

@@ -551,7 +551,10 @@ async function loadVoice(id, progress) {
   return (voices[id] = { config, session });
 }
 async function generate(job) {
+  const fresh = !voices[job.voice];
+  if (fresh) postMessage({ type: 'stage', text: 'Starting Piper…' });
   const v = await loadVoice(job.voice, f => postMessage({ type: 'progress', f }));
+  if (fresh) postMessage({ type: 'stage', text: 'Piper is making the first sentence…' });
   const ids = await phonemes(job.text, v.config.espeak.voice);
   const inf = v.config.inference;
   const feeds = {
@@ -599,10 +602,17 @@ onmessage = e => {
 import { KokoroTTS } from 'https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js';
 let tts = null;
 async function generate(job) {
-  if (!tts) tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
-    dtype: 'q8', device: 'wasm',
-    progress_callback: p => { if (p.status === 'progress' && /onnx/.test(p.file || '') && p.total) postMessage({ type: 'progress', f: p.loaded / p.total }); }
-  });
+  if (!tts) {
+    postMessage({ type: 'stage', text: 'Starting Kokoro…' });
+    tts = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
+      dtype: 'q8', device: 'wasm',
+      progress_callback: p => {
+        if (p.status === 'progress' && /onnx/.test(p.file || '') && p.total) postMessage({ type: 'progress', f: p.loaded / p.total });
+        else postMessage({ type: 'beat' });
+      }
+    });
+    postMessage({ type: 'stage', text: 'Kokoro is making the first sentence…' });
+  }
   const audio = await tts.generate(job.text, { voice: job.voice });
   return { pcm: audio.audio, rate: audio.sampling_rate };
 }
@@ -645,8 +655,8 @@ onmessage = e => {
 <script>
 'use strict';
 /* Change both on every update, so the version in Settings shows whether the phone has the new one */
-const APP_VERSION = '1.2';
-const APP_UPDATED = '2026-12-12';
+const APP_VERSION = '1.3';
+const APP_UPDATED = '2026-12-13';
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 const MAMMOTH = 'https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js';
 const $ = id => document.getElementById(id);
@@ -1397,6 +1407,7 @@ function activeVoice(lang) {
   lang = lang || (doc && doc.lang) || 'en';
   let engine = settings.engine;
   if (engine === 'kokoro' && lang === 'fa') engine = 'piper';
+  if (engine === 'kokoro' && aiFailed.kokoro) engine = 'piper';        // Kokoro could not start: Piper reads instead
   if (engine !== 'system' && (aiFailed[engine] || !window.Worker)) engine = 'system';
   if (engine === 'piper') return { engine, voice: lang === 'fa' ? settings.piperVoiceFa : settings.piperVoice };
   if (engine === 'kokoro') return { engine, voice: settings.kokoroVoice };
@@ -1493,23 +1504,40 @@ function aiWorker(engine) {
   const src = $(engine === 'kokoro' ? 'kokoroWorker' : 'piperWorker').textContent;
   const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
   const w = new Worker(url, engine === 'kokoro' ? { type: 'module' } : undefined);
+  aiBeat[engine] = Date.now();
   w.onmessage = e => {
     const m = e.data;
-    if (m.type === 'progress') { voiceStatus('Downloading the voice, one time only… ' + Math.round(m.f * 100) + '%'); return; }
+    aiBeat[engine] = Date.now();
+    if (m.type === 'progress') { aiStage[engine] = 'Downloading the voice, one time only… ' + Math.round(m.f * 100) + '%'; aiShowWait(); return; }
+    if (m.type === 'stage') { aiStage[engine] = m.text; aiShowWait(); return; }
+    if (m.type === 'beat') return;
     const job = aiJobs.get(m.id);
     if (!job) return;
     aiJobs.delete(m.id);
     if (m.type === 'done') job.resolve({ url: URL.createObjectURL(new Blob([m.wav], { type: 'audio/wav' })), speech: m.speech });
     else job.reject(new Error(m.message));
   };
-  w.onerror = e => {
-    e.preventDefault();
-    const err = new Error(e.message || 'The voice could not start');
-    for (const [id, job] of aiJobs) if (job.engine === engine) { aiJobs.delete(id); job.reject(err); }
-    delete aiWorkers[engine];
-  };
+  w.onerror = e => { e.preventDefault(); aiKill(engine, e.message || 'it could not start'); };
+  w.onmessageerror = () => aiKill(engine, 'it sent something unreadable');
   return (aiWorkers[engine] = w);
 }
+/* Stop a voice that broke or stopped answering, and fail its waiting sentences */
+function aiKill(engine, why) {
+  const w = aiWorkers[engine];
+  delete aiWorkers[engine]; delete aiStage[engine];
+  try { if (w) w.terminate(); } catch (e) {}
+  const err = new Error(why);
+  for (const [id, job] of aiJobs) if (job.engine === engine) { aiJobs.delete(id); job.reject(err); }
+}
+/* A voice that says nothing for 90 seconds while sentences wait has stopped working
+   (on a phone this usually means it ran out of memory) */
+const aiBeat = {}, aiStage = {};
+setInterval(() => {
+  for (const engine of Object.keys(aiWorkers)) {
+    const waiting = [...aiJobs.values()].some(j => j.engine === engine);
+    if (waiting && Date.now() - (aiBeat[engine] || 0) > 90000) aiKill(engine, 'it stopped responding, probably too heavy for this device');
+  }
+}, 5000);
 /* Make one sentence of audio. Resolves to { url, speech } (speech = seconds of talking before the pause). */
 function aiGenerate(engine, voice, text, pauseMs) {
   if (window.AvaaFakeVoice) return window.AvaaFakeVoice(engine, voice, text, pauseMs);
@@ -1518,8 +1546,16 @@ function aiGenerate(engine, voice, text, pauseMs) {
     aiJobs.set(id, { resolve, reject, engine });
     try { aiWorker(engine).postMessage({ type: 'gen', id, voice, text, pauseMs }); }
     catch (e) { aiJobs.delete(id); reject(e); }
-  }).then(r => { voiceStatus(null); return r; }, e => { voiceStatus(null); throw e; });
+  });
 }
+/* While the first sentence is being made: say what is happening, and for how long */
+let aiWait = null;            // { gen, engine, start }
+function aiShowWait() {
+  if (!aiWait || aiWait.gen !== speakGen || !isPlaying) return;
+  const secs = Math.round((Date.now() - aiWait.start) / 1000);
+  voiceStatus((aiStage[aiWait.engine] || 'Getting the voice ready…') + (secs >= 3 ? '  ' + secs + ' s' : ''));
+}
+setInterval(aiShowWait, 1000);
 
 /* Sentences already made, kept a few minutes ahead so reading carries on with the screen locked */
 const AI_AHEAD = 40;
@@ -1563,10 +1599,11 @@ function aiSpeak() {
   const gen = speakGen, i = idx;
   const e = aiEnsure(i);
   aiFill();
-  if (!e.url) voiceStatus(aiWorkers[activeVoice().engine] || window.AvaaFakeVoice ? 'Getting the voice ready…' : 'Starting the natural voice…');
+  const engine = activeVoice().engine;
+  if (!e.url) { aiWait = { gen, engine, start: Date.now() }; aiShowWait(); }
   e.promise.then(() => {
     if (gen !== speakGen || !isPlaying) return;
-    voiceStatus(null);
+    aiWait = null; voiceStatus(null);
     aiNow = { i, gen, speech: e.speech };
     aiAudio.src = e.url;
     aiAudio.playbackRate = aiAudio.defaultPlaybackRate = settings.rate;
@@ -1578,10 +1615,13 @@ function aiSpeak() {
     aiTick();
   }, err => {
     if (gen !== speakGen || err.message === 'skipped') return;
-    voiceStatus(null);
+    aiWait = null; voiceStatus(null);
     console.warn('Natural voice failed:', err);
-    aiFailed[activeVoice().engine] = true;
-    toast('The natural voice could not load, so the phone’s voice is reading for now.');
+    aiFailed[engine] = true;
+    aiKill(engine, err.message);
+    const now = activeVoice().engine;
+    toast((engine === 'kokoro' ? 'Kokoro' : 'Piper') + ' could not start (' + err.message + '). Reading with '
+      + (now === 'piper' ? 'Piper' : 'the phone’s voice') + ' for now.');
     updateVoiceUI();
     if (isPlaying) speakCurrent();
   });
@@ -1641,7 +1681,7 @@ function setPlaying(on) {
   $('playBtn').setAttribute('aria-label', on ? 'Pause' : 'Play');
   $('handsState').textContent = on ? 'Reading' : 'Paused';
   keepAwake(handsOpen);
-  if (!on) voiceStatus(null);
+  if (!on) { aiWait = null; voiceStatus(null); }
   if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = on ? 'playing' : 'paused'; } catch (e) {} }
 }
 
@@ -2134,7 +2174,7 @@ function toast(msg) {
   const el = $('toast');
   el.textContent = msg; el.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
+  toastTimer = setTimeout(() => { el.hidden = true; }, msg.length > 90 ? 7000 : 2600);
 }
 
 /* ─────────── START ─────────── */
